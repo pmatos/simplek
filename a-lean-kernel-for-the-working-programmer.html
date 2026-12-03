@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A Lean Kernel for the Working Programmer</title>
+  <style>
+:root {
+  color-scheme: light dark;
+  --paper: #fcfaf5;
+  --surface: #f3efe6;
+  --ink: #232723;
+  --muted: #555d53;
+  --line: #d7d4ca;
+  --accent: #205849;
+  --code-bg: #1c2524;
+  --code-ink: #eef4ed;
+  --code-line: #43514c;
+  --code-label: #baccc1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #171d1b;
+    --surface: #232b27;
+    --ink: #edf0e9;
+    --muted: #b6c1b6;
+    --line: #3e4b42;
+    --accent: #a4d8c0;
+    --code-bg: #121b19;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.075rem/1.7 system-ui, sans-serif;
+}
+main {
+  max-width: 74rem;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 5vw, 4.5rem) clamp(1rem, 5vw, 4rem) 4rem;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  padding-block: 0.4rem clamp(1.3rem, 4vw, 2.5rem);
+}
+h1, h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 500;
+  text-wrap: balance;
+}
+h1 {
+  max-width: 19ch;
+  margin: 0;
+  color: var(--accent);
+  font-size: clamp(2.4rem, 5.7vw, 4.8rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.65rem;
+  margin-top: clamp(1.25rem, 3.8vw, 2.75rem);
+}
+article { max-width: 46rem; min-width: 0; }
+article > p:first-child {
+  margin-top: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.35rem, 2.8vw, 1.72rem);
+  line-height: 1.47;
+}
+h2 {
+  margin: 2.3em 0 0.55em;
+  padding-top: 0.55em;
+  border-top: 1px solid var(--line);
+  font-size: clamp(1.65rem, 3vw, 2.3rem);
+  line-height: 1.16;
+  scroll-margin-top: 1rem;
+}
+p { margin: 0 0 1.15em; }
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+nav {
+  align-self: start;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+nav p { margin: 0 0 0.35rem; font-weight: 700; }
+nav ul { list-style: none; margin: 0; padding: 0; }
+nav a { display: inline-block; padding-block: 0.22rem; }
+@media (min-width: 60rem) {
+  .layout { grid-template-columns: 12.5rem minmax(0, 1fr); gap: 3.25rem; }
+  nav {
+    position: sticky;
+    top: 2rem;
+    border-width: 0 1px 0 0;
+    border-radius: 0;
+    padding: 0.2rem 1.1rem 0.2rem 0;
+  }
+  nav a { padding-block: 0.42rem; }
+}
+code {
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-variant-ligatures: none;
+  font-size: 0.88em;
+}
+:not(pre) > code {
+  background: var(--surface);
+  border-radius: 0.2rem;
+  padding: 0.08em 0.22em;
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+}
+.code-sample {
+  margin: 1.4rem 0 1.55rem;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border-radius: 0.5rem;
+}
+figcaption {
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--code-line);
+  color: var(--code-label);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+pre {
+  margin: 0;
+  padding: 0.9rem 1rem 1.05rem;
+  overflow-x: auto;
+  line-height: 1.55;
+}
+pre code { font-size: 0.875rem; }
+.code-sample .k, .code-sample .kd, .code-sample .kn, .code-sample .kp,
+.code-sample .kr, .code-sample .kt { color: #b1dbf1; }
+.code-sample .c, .code-sample .c1, .code-sample .ch { color: #aebfb4; }
+.code-sample .m, .code-sample .mi, .code-sample .mf { color: #f2cfa0; }
+.code-sample .s, .code-sample .s1, .code-sample .s2 { color: #f2cfa0; }
+.code-sample .nf, .code-sample .nb, .code-sample .nc { color: #b8e3c2; }
+.table-scroll { overflow-x: auto; margin: 1.15rem 0 1.45rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+th, td { padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { background: var(--surface); }
+@media print {
+  main { max-width: none; padding: 0; }
+  .layout { display: block; }
+  nav { display: none; }
+  h1 { font-size: 2.7rem; }
+  h2 { break-after: avoid; }
+  .code-sample { break-inside: avoid; }
+  pre { white-space: pre-wrap; }
+}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>A Lean Kernel for the Working Programmer</h1>
+    </header>
+    <div class="layout">
+      <nav aria-labelledby="contents">
+        <p id="contents">On this page</p>
+        <ul>
+<li><a href="#what-goes-into-the-checker">What goes into the checker</a></li>
+<li><a href="#work-out-what-the-proof-returns">Work out what the proof returns</a></li>
+<li><a href="#when-the-type-is-a-function-call">When the type is a function call</a></li>
+<li><a href="#substitution-has-to-preserve-scope">Substitution has to preserve scope</a></li>
+<li><a href="#accept-the-proof-then-change-it">Accept the proof, then change it</a></li>
+        </ul>
+      </nav>
+      <article>
+
+<p>Suppose someone gives you a proof of <code>P</code>. Can you give them a proof of <code>P</code> back? Return the argument they gave you. The identity function is already a proof of “if P, then P.”</p>
+<figure class="code-sample"><figcaption>Lean</figcaption><pre aria-label="Lean" tabindex="0"><code class="language-lean"><span class="kn">theorem</span><span class="w"> </span><span class="n">keep</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="o">(</span><span class="n">P</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="o">)</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">P</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">P</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">fun</span><span class="w"> </span><span class="o">(</span><span class="n">P</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">P</span><span class="o">)</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">h</span>
+</code></pre></figure>
+<p>Read <code>P : Prop</code> as “<code>P</code> is a proposition” and <code>h : P</code> as “<code>h</code> is a proof of <code>P</code>.” The theorem asks for a function that takes any proposition <code>P</code>, then a proof of <code>P</code>, and returns a proof of <code>P</code>. The two arrows are ordinary function arrows. The first gives the argument a name because the rest of the type uses it. <a href="https://lean-lang.org/theorem_proving_in_lean4/Propositions-and-Proofs/">Propositions and Proofs</a></p>
+<p>The <strong>kernel</strong> is the part of Lean that checks whether the proof term has the stated type. Lean's front end, called the <em>elaborator</em>, turns source code into explicit terms. It fills in omitted arguments and can run tactics to construct a proof. The kernel checks the resulting statement and proof using a small set of rules. If the front end supplies an ill-typed proof, the checker rejects it. <a href="https://lean-lang.org/doc/reference/latest/The-Type-System/">The Lean Language Reference</a></p>
+<p>We'll build a small version of that checker in <a href="simplek.mojo">one Mojo file</a>. Its input is a pair of expressions we construct by hand. You can run the examples now with <code>mojo run simplek.mojo</code> or use the pinned toolchain command at the end.</p>
+<h2 id="what-goes-into-the-checker">What goes into the checker</h2>
+<p>A compiler usually has a syntax tree with nodes for calls, variable references, and function bodies. Our checker has those too. Types use the same tree. A function call can compute a proposition, and we can use that proposition as a parameter type. We'll do that with <code>keep</code> in a moment.</p>
+<div aria-label="Expression forms" class="table-scroll" role="region" tabindex="0"><table>
+<thead>
+<tr>
+<th scope="col">Expression</th>
+<th scope="col">Example</th>
+<th scope="col">What it represents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sort</td>
+<td><code>Prop</code></td>
+<td>A universe that classifies types</td>
+</tr>
+<tr>
+<td>Bound variable</td>
+<td><code>P</code>, <code>h</code></td>
+<td>A reference to a parameter in scope</td>
+</tr>
+<tr>
+<td>Constant</td>
+<td><code>AsProp</code></td>
+<td>A reference to an earlier definition</td>
+</tr>
+<tr>
+<td>Application</td>
+<td><code>AsProp P</code></td>
+<td>A call with one argument</td>
+</tr>
+<tr>
+<td>Lambda</td>
+<td><code>fun (h : P) =&gt; h</code></td>
+<td>A function with an explicit parameter type</td>
+</tr>
+<tr>
+<td>Pi</td>
+<td><code>(P : Prop) → P → P</code></td>
+<td>A function type whose result can use its parameter</td>
+</tr>
+</tbody>
+</table></div>
+<p>We store expressions in a list and refer to them by their slots. For local variables we use another number, a <em>de Bruijn index</em>. This one counts how many binders to step outward from the reference. <code>#0</code> means the nearest binder, <code>#1</code> means the next one, and so on. If you've used stack slots to name locals, the idea is similar.</p>
+<figure class="code-sample"><figcaption>Binder indices</figcaption><pre aria-label="Binder indices" tabindex="0"><code class="language-text">fun (P : Prop) =&gt; fun (h : P) =&gt; h
+fun (    Prop) =&gt; fun (    #0) =&gt; #0
+                           P       h
+</code></pre></figure>
+<p>The two occurrences of <code>#0</code> refer to different binders. While reading the type of <code>h</code>, only <code>P</code> is in scope. Inside the body, both parameters are in scope and <code>h</code> is nearer. That is why the Mojo code can use the same expression ID for both occurrences.</p>
+<figure class="code-sample"><figcaption>Mojo</figcaption><pre aria-label="Mojo" tabindex="0"><code class="language-mojo"><span class="k">var</span><span class="w"> </span><span class="nv">prop</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kernel</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="k">var</span><span class="w"> </span><span class="nv">nearest</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kernel</span><span class="o">.</span><span class="n">bound</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="k">var</span><span class="w"> </span><span class="nv">next_outer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kernel</span><span class="o">.</span><span class="n">bound</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="c1"># fun (P : Prop) (h : P) =&gt; h</span>
+<span class="k">var</span><span class="w"> </span><span class="nv">inner_proof</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kernel</span><span class="o">.</span><span class="n">lam</span><span class="p">(</span><span class="n">nearest</span><span class="p">,</span><span class="w"> </span><span class="n">nearest</span><span class="p">)</span>
+<span class="k">var</span><span class="w"> </span><span class="nv">proof</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kernel</span><span class="o">.</span><span class="n">lam</span><span class="p">(</span><span class="n">prop</span><span class="p">,</span><span class="w"> </span><span class="n">inner_proof</span><span class="p">)</span>
+
+<span class="c1"># (P : Prop) → P → P</span>
+<span class="k">var</span><span class="w"> </span><span class="nv">inner_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kernel</span><span class="o">.</span><span class="n">pi</span><span class="p">(</span><span class="n">nearest</span><span class="p">,</span><span class="w"> </span><span class="n">next_outer</span><span class="p">)</span>
+<span class="k">var</span><span class="w"> </span><span class="nv">statement</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kernel</span><span class="o">.</span><span class="n">pi</span><span class="p">(</span><span class="n">prop</span><span class="p">,</span><span class="w"> </span><span class="n">inner_type</span><span class="p">)</span>
+</code></pre></figure>
+<p>In the statement's inner arrow <code>P → P</code>, the result <code>P</code> sits under the arrow's own binder, even though the source gives that binder no name. So the argument type is <code>#0</code> and the result type is <code>#1</code>.</p>
+<h2 id="work-out-what-the-proof-returns">Work out what the proof returns</h2>
+<p>To infer a lambda's type, check its parameter annotation, add it to the local context, and infer the body. Put the parameter and the inferred result together into a function type.</p>
+<p>For <code>keep</code>, the checker first records <code>P : Prop</code> and then <code>h : P</code>. The body is a reference to <code>h</code>. Its type is the annotation we recorded for <code>h</code>, adjusted to the current scope. At the point we wrote that annotation, <code>P</code> was <code>#0</code>. At the point we use <code>h</code>, there is one more binder in scope, so <code>P</code> is <code>#1</code>.</p>
+<figure class="code-sample"><figcaption>Mojo</figcaption><pre aria-label="Mojo" tabindex="0"><code class="language-mojo"><span class="n">case</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">_bound</span><span class="p">:</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="nv">index</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">node</span><span class="o">.</span><span class="n">first</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">context</span><span class="p">):</span>
+<span class="w">        </span><span class="k">raise</span><span class="w"> </span><span class="nb">Error</span><span class="p">(</span><span class="s2">"local variable is out of scope"</span><span class="p">)</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="nv">annotation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">context</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">context</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">index</span><span class="p">]</span>
+<span class="w">    </span><span class="c1"># Cross the referenced binder itself and the index newer ones.</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_shift</span><span class="p">(</span><span class="n">annotation</span><span class="p">,</span><span class="w"> </span><span class="n">index</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+</code></pre></figure>
+<p>The inner lambda has type <code>P → P</code>. The outer lambda adds the parameter <code>P : Prop</code>, so the inferred type is <code>(P : Prop) → P → P</code>, exactly what we claimed.</p>
+<p>The checker also verifies the claim itself. A theorem statement must have type <code>Prop</code>. In Lean, <code>Prop</code> is <code>Sort 0</code>, and each <code>Sort n</code> has type <code>Sort (n + 1)</code>. The distinction between <code>P</code> and <code>Prop</code> matters here. <code>P</code> is the type of proofs of a particular proposition. <code>Prop</code> is the type of propositions themselves. A function type is a proposition when its result type has type <code>Prop</code>. The inner arrow <code>P → P</code> is therefore a proposition, and so is <code>(P : Prop) → P → P</code>. For other function types the checker takes the maximum of the parameter and result universe levels. <a href="https://lean-lang.org/doc/reference/latest/The-Type-System/Functions/">Functions</a> · <a href="https://lean-lang.org/doc/reference/latest/The-Type-System/Universes/">Universes</a></p>
+<h2 id="when-the-type-is-a-function-call">When the type is a function call</h2>
+<p>Give the same proof a slightly different statement.</p>
+<figure class="code-sample"><figcaption>Lean</figcaption><pre aria-label="Lean" tabindex="0"><code class="language-lean"><span class="kn">def</span><span class="w"> </span><span class="n">AsProp</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="kt">Prop</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">fun</span><span class="w"> </span><span class="o">(</span><span class="n">Q</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="o">)</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">Q</span>
+
+<span class="kn">theorem</span><span class="w"> </span><span class="n">keepComputed</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="o">(</span><span class="n">P</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="o">)</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">AsProp</span><span class="w"> </span><span class="n">P</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">P</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">fun</span><span class="w"> </span><span class="o">(</span><span class="n">P</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">P</span><span class="o">)</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">h</span>
+</code></pre></figure>
+<p><code>AsProp P</code> is a call to a function that returns its argument. As the checker descends into the two function types, it reaches the parameter <code>h</code>. The statement gives that parameter type <code>AsProp P</code>. The proof gives it type <code>P</code>. To compare them, the checker reduces the call.</p>
+<figure class="code-sample"><figcaption>Reduction trace</figcaption><pre aria-label="Reduction trace" tabindex="0"><code class="language-text">AsProp P                  unfold the global definition
+(fun (Q : Prop) =&gt; Q) P    substitute P for Q
+P                         same local variable on both sides
+</code></pre></figure>
+<p>Unfolding the definition is <em>delta reduction</em>. Applying the lambda is <em>beta reduction</em>. Terms that agree by the checker's computation rules are <em>definitionally equal</em>. Here <code>_whnf</code> reduces far enough to reveal the outer form of each expression. It leaves the inside of a function type alone. Then <code>_def_eq</code> compares the parts of matching forms recursively, using <code>_whnf</code> again when it reaches each part. That is how it reaches the call to <code>AsProp</code> tucked inside the statement. <a href="https://lean-lang.org/doc/reference/latest/The-Type-System/">Definitional equality in the Lean Language Reference</a></p>
+<h2 id="substitution-has-to-preserve-scope">Substitution has to preserve scope</h2>
+<p>Beta reduction sounds like replacing a variable with an argument. Try it on <code>(fun x =&gt; fun y =&gt; x) z</code>, with <code>z</code> already in scope. The result should be <code>fun y =&gt; z</code>. In the call, the argument <code>z</code> is <code>#0</code>. If we insert that <code>#0</code> directly into the result's body, it refers to <code>y</code>. We have to shift it to <code>#1</code> on the way in.</p>
+<p>There are three cases when substituting under <code>depth</code> binders. A lower index refers to one of the binders we just passed and stays put. An equal index refers to the parameter we're replacing and gets the shifted argument. A higher index refers to a binder farther out and drops by one because the application removes a binder.</p>
+<figure class="code-sample"><figcaption>Mojo</figcaption><pre aria-label="Mojo" tabindex="0"><code class="language-mojo"><span class="n">case</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">_bound</span><span class="p">:</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">node</span><span class="o">.</span><span class="n">first</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">depth</span><span class="p">:</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">body</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">node</span><span class="o">.</span><span class="n">first</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">depth</span><span class="p">:</span>
+<span class="w">        </span><span class="c1"># Preserve the argument's references when inserting it</span>
+<span class="w">        </span><span class="c1"># beneath the binders we crossed on the way here.</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_shift</span><span class="p">(</span><span class="n">argument</span><span class="p">,</span><span class="w"> </span><span class="n">depth</span><span class="p">)</span>
+<span class="w">    </span><span class="c1"># A reference beyond the removed binder is one step closer.</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">bound</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">first</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+</code></pre></figure>
+<p>Substitution also gives a call its <strong>type</strong>. Take the anonymous function from <code>keep</code> and apply it to a proposition <code>Q</code> already in scope. Its function type is <code>(P : Prop) → P → P</code>. Check that the argument <code>Q</code> has the required type <code>Prop</code>, then substitute <code>Q</code> for <code>P</code> in the rest of the function type. The result is <code>Q → Q</code>. Evaluation substitutes into the function body, and type inference substitutes into the result type.</p>
+<h2 id="accept-the-proof-then-change-it">Accept the proof, then change it</h2>
+<p>Here is the declaration check. It starts with an empty local context so each statement and proof stands on its own.</p>
+<figure class="code-sample"><figcaption>Mojo</figcaption><pre aria-label="Mojo" tabindex="0"><code class="language-mojo"><span class="k">def</span><span class="w"> </span><span class="nf">_check</span><span class="p">(</span><span class="n">mut</span><span class="w"> </span><span class="bp">self</span><span class="p">,</span><span class="w"> </span><span class="n">statement</span><span class="p">:</span><span class="w"> </span><span class="nb">Int</span><span class="p">,</span><span class="w"> </span><span class="n">proof</span><span class="p">:</span><span class="w"> </span><span class="nb">Int</span><span class="p">,</span><span class="w"> </span><span class="n">theorem</span><span class="p">:</span><span class="w"> </span><span class="n">Bool</span><span class="p">)</span><span class="w"> </span><span class="n">raises</span><span class="p">:</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="nv">context</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">List</span><span class="p">[</span><span class="nb">Int</span><span class="p">]()</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="nv">level</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_sort_of</span><span class="p">(</span><span class="n">statement</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">theorem</span><span class="w"> </span><span class="ow">and</span><span class="w"> </span><span class="n">level</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">0</span><span class="p">:</span>
+<span class="w">        </span><span class="k">raise</span><span class="w"> </span><span class="nb">Error</span><span class="p">(</span><span class="s2">"theorem statement must have type Prop"</span><span class="p">)</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="nv">inferred</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_infer</span><span class="p">(</span><span class="n">proof</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">_def_eq</span><span class="p">(</span><span class="n">inferred</span><span class="p">,</span><span class="w"> </span><span class="n">statement</span><span class="p">):</span>
+<span class="w">        </span><span class="k">raise</span><span class="w"> </span><span class="nb">Error</span><span class="p">(</span><span class="s2">"type mismatch"</span><span class="p">)</span>
+</code></pre></figure>
+<p>The program uses this check before adding <code>AsProp</code> to its table of global definitions. The table contains only definitions that passed. A definition cannot see itself during checking, so a body that simply names itself cannot supply its own evidence.</p>
+<p>With Mojo installed, run <code>mojo run simplek.mojo</code> from the directory containing the source. With <code>uv</code>, you can run it using the same Mojo nightly used for this post.</p>
+<figure class="code-sample"><figcaption>Shell</figcaption><pre aria-label="Shell" tabindex="0"><code class="language-sh">uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>--index<span class="w"> </span>https://whl.modular.com/nightly/simple/<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--with<span class="w"> </span><span class="s1">'mojo==1.3.0.dev2026112105'</span><span class="w"> </span>mojo<span class="w"> </span>run<span class="w"> </span>simplek.mojo
+</code></pre></figure>
+<figure class="code-sample"><figcaption>Output</figcaption><pre aria-label="Output" tabindex="0"><code class="language-text">keep: accepted
+keepComputed: accepted
+badKeep: rejected (type mismatch)
+</code></pre></figure>
+<p><code>badKeep</code> uses the statement from <code>keepComputed</code> and returns <code>P</code> instead of <code>h</code>. The result it promises is a proof of <code>P</code>. What it supplies is <code>P</code> itself, whose type is <code>Prop</code>. In the source file, change the body argument of <code>wrong_inner</code> from <code>next_outer</code> to <code>nearest</code> and run it again. The last verdict will change to <code>accepted</code>.</p>
+<p>The companion implements the rules used here. Lean also checks inductive definitions, handles universe parameters, and uses additional equality rules such as proof irrelevance. The full checker still starts from the same question we asked about the identity function. What type does this term have, and does it agree with the statement? <a href="https://lean-lang.org/doc/reference/latest/The-Type-System/">Lean's type system</a></p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>
