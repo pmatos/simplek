@@ -15,6 +15,23 @@ have never met a proof checker. The companion article is
 - **Educational.** Each module reads as one chapter. Comment the rules, and
   say why each one exists.
 
+## Layout and commands
+
+- `kernel/` holds the kernel, one module per topic. `simplek.mojo` is the
+  command-line entry point. `intro/simplek.mojo` is the article's teaching
+  kernel and must keep printing `tests/intro.expected`.
+- `scripts/build.sh` builds `build/simplek` with the Mojo version pinned in
+  `pyproject.toml`.
+- `scripts/fetch_tests.sh` downloads the arena tests into `tests/arena`. Do
+  not commit them.
+- `scripts/run_arena.py [PATTERN]` compares simplek's verdicts with
+  `tests/expected.tsv`. A PR may not add a mismatch.
+- Lean's sources are the reference: `src/kernel/`, `src/LeanExport/` and
+  `src/Lean/Replay.lean` at tag `v4.36.0` of `leanprover/lean4`. Transcribe
+  them; do not write a rule from memory.
+- A feature that is not implemented yet raises an error whose message
+  starts with `unsupported:`. simplek then declines the export.
+
 ## Every change goes through a PR
 
 A ruleset on `main` ([`.github/rulesets/main.json`](.github/rulesets/main.json))

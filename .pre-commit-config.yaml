@@ -3,6 +3,26 @@ default_stages: [pre-commit, commit-msg, pre-push]
 minimum_pre_commit_version: 4.4.0
 
 repos:
+  - repo: local
+    hooks:
+      # Builds simplek and compares its verdicts on the arena tests with
+      # Lean's (tests/expected.tsv). Any mismatch fails.
+      - id: arena
+        name: simplek agrees with Lean on the arena tests
+        entry: scripts/check_arena.sh
+        language: unsupported_script
+        stages: [pre-commit]
+        pass_filenames: false
+        files: ^(kernel/|simplek\.mojo$|scripts/(build\.sh|check_arena\.sh|fetch_tests\.sh|run_arena\.py)$|tests/expected\.tsv$|pyproject\.toml$|uv\.lock$)
+      # The article quotes the output of the teaching kernel.
+      - id: intro
+        name: The article's teaching kernel prints what the article says
+        entry: scripts/check_intro.sh
+        language: unsupported_script
+        stages: [pre-commit]
+        pass_filenames: false
+        files: ^(intro/|scripts/check_intro\.sh$|tests/intro\.expected$|pyproject\.toml$|uv\.lock$)
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
