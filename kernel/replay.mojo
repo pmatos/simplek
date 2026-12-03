@@ -13,6 +13,11 @@ Constructors and recursors are not checked on their own. Adding an
 inductive type generates them, and at the end the generated ones must
 equal the exported ones.
 
+The quotient constants are special too. Adding `Quot` adds all four of
+them, so `Quot.mk`, `Quot.lift` and `Quot.ind` are left out of the replay.
+At the end, any of the four that the export declares must equal the
+kernel's own.
+
 This module follows `src/Lean/Replay.lean` and the `--from-export` path of
 `src/LeanChecker.lean`.
 """
@@ -33,6 +38,9 @@ from kernel.environment import (
 )
 from kernel.export import Export
 from kernel.expr import APP, CONST, LAM, LET, MDATA, NO_EXPR, PI, PROJ
+from kernel.inductive import IndType, add_inductive
+from kernel.quot import add_quot
+from kernel.type_checker import unsupported
 
 
 struct Replay(Movable):
@@ -45,6 +53,8 @@ struct Replay(Movable):
     def __init__(out self, var export: Export) raises:
         self.remaining = {}
         for name in export.order:
+            if name not in export.constants:
+                continue
             var info = export.constants[name].copy()
             if not info.unsafe_or_partial():
                 self.remaining[name] = True
@@ -117,25 +127,62 @@ def _is_todo(mut r: Replay, name: Int) -> Bool:
     return False
 
 
+def _lookup(r: Replay, name: Int) raises -> ConstantInfo:
+    # Lean looks these names up with `[n]!`, which panics when the name is
+    # missing. A panic is not a verdict, so simplek declines.
+    if name not in r.export.constants:
+        unsupported("an inductive declaration that names a missing constant")
+    return r.export.constants[name].copy()
+
+
+def _replay_inductive(mut k: Kernel, mut r: Replay, info: ConstantInfo) raises:
+    """Add the whole mutual declaration that `info` belongs to."""
+    var all = List[ConstantInfo]()
+    for n in info.all:
+        all.append(_lookup(r, n))
+    for o in all:
+        _ = r.remaining.pop(o.name, False)
+        _ = r.pending.pop(o.name, False)
+    var types = List[IndType]()
+    for ci in all:
+        if ci.kind != INDUCT:
+            unsupported("an inductive declaration that lists a non-inductive")
+        var t = IndType(ci.name, ci.type, [], [])
+        for n in ci.ctors:
+            var ctor = _lookup(r, n)
+            t.ctor_names.append(ctor.name)
+            t.ctor_types.append(ctor.type)
+        types.append(t^)
+    # Make sure that everything the constructors mention is in place.
+    for t in types:
+        for n in t.ctor_names:
+            for used in used_constants(k, r.export.constants[n]):
+                replay_constant(k, r, used)
+    add_inductive(k, info.lparams.copy(), info.num_params, types^)
+
+
 def replay_constant(mut k: Kernel, mut r: Replay, name: Int) raises:
     if not _is_todo(r, name):
         return
     var info = r.export.constants[name].copy()
     for used in used_constants(k, info):
         replay_constant(k, r, used)
+    # A mutual declaration may have added this constant already.
     if name not in r.pending:
         return
     try:
         if info.kind == AXIOM or info.kind == DEFN or info.kind == THM or info.kind == OPAQUE:
             add_decl(k, info)
         elif info.kind == INDUCT:
-            raise Error("unsupported: inductive types")
+            _replay_inductive(k, r, info)
         elif info.kind == CTOR:
             r.postponed_ctors.append(name)
         elif info.kind == REC:
             r.postponed_recs.append(name)
         elif info.kind == QUOT:
-            raise Error("unsupported: quotients")
+            # `Quot.lift` and `Quot.ind` mention `Eq`.
+            replay_constant(k, r, k.builtins.eq)
+            add_quot(k)
         _ = r.pending.pop(name, False)
     except e:
         var msg = String(e)
@@ -149,12 +196,110 @@ def replay_constant(mut k: Kernel, mut r: Replay, name: Int) raises:
         )
 
 
+def same_constant(k: Kernel, a: ConstantInfo, b: ConstantInfo) -> Bool:
+    """Whether two constants are equal in every field, as Lean's `==` on
+    `ConstantInfo` decides. Terms are compared structurally."""
+    if a.kind != b.kind or a.name != b.name or a.lparams != b.lparams:
+        return False
+    if not k.exprs.equal(a.type, b.type):
+        return False
+    if a.kind == AXIOM:
+        return a.is_unsafe == b.is_unsafe
+    if a.kind == DEFN:
+        return (
+            k.exprs.equal(a.value, b.value)
+            and a.hint == b.hint
+            and a.height == b.height
+            and a.safety == b.safety
+            and a.all == b.all
+        )
+    if a.kind == THM:
+        return k.exprs.equal(a.value, b.value) and a.all == b.all
+    if a.kind == OPAQUE:
+        return (
+            k.exprs.equal(a.value, b.value)
+            and a.is_unsafe == b.is_unsafe
+            and a.all == b.all
+        )
+    if a.kind == QUOT:
+        return a.quot_kind == b.quot_kind
+    if a.kind == INDUCT:
+        return (
+            a.num_params == b.num_params
+            and a.num_indices == b.num_indices
+            and a.all == b.all
+            and a.ctors == b.ctors
+            and a.num_nested == b.num_nested
+            and a.is_rec == b.is_rec
+            and a.is_unsafe == b.is_unsafe
+            and a.is_reflexive == b.is_reflexive
+        )
+    if a.kind == CTOR:
+        return (
+            a.induct == b.induct
+            and a.cidx == b.cidx
+            and a.num_params == b.num_params
+            and a.num_fields == b.num_fields
+            and a.is_unsafe == b.is_unsafe
+        )
+    if len(a.rules) != len(b.rules):
+        return False
+    for i in range(len(a.rules)):
+        ref ra = a.rules[i]
+        ref rb = b.rules[i]
+        if ra.ctor != rb.ctor or ra.num_fields != rb.num_fields:
+            return False
+        if not k.exprs.equal(ra.rhs, rb.rhs):
+            return False
+    return (
+        a.all == b.all
+        and a.num_params == b.num_params
+        and a.num_indices == b.num_indices
+        and a.num_motives == b.num_motives
+        and a.num_minors == b.num_minors
+        and a.k == b.k
+        and a.is_unsafe == b.is_unsafe
+    )
+
+
+def _check_postponed(k: Kernel, r: Replay, names: List[Int], kind: Int, what: String) raises:
+    """The exported constructors and recursors must equal the generated
+    ones."""
+    for name in names:
+        var mine = k.find(name)
+        ref theirs = r.export.constants[name]
+        if not mine or mine.value().kind != kind or theirs.kind != kind:
+            raise rejection("No such " + what + " " + k.names.to_string(name))
+        if not same_constant(k, mine.value(), theirs):
+            raise rejection("Invalid " + what + " " + k.names.to_string(name))
+
+
 def replay(mut k: Kernel, var export: Export) raises:
     """Check every declaration of `export`. Raises on the first failure."""
+    var b = k.builtins.copy()
+    var original = export.constants.copy()
+    # Adding `Quot` adds all four quotient constants.
+    for name in [b.quot_mk, b.quot_lift, b.quot_ind]:
+        if name in export.constants:
+            _ = export.constants.pop(name)
     var r = Replay(export^)
     var order = r.export.order.copy()
     for name in order:
         if name in r.remaining:
             replay_constant(k, r, name)
-    if len(r.postponed_ctors) > 0 or len(r.postponed_recs) > 0:
-        raise Error("unsupported: constructors and recursors")
+    _check_postponed(k, r, r.postponed_ctors, CTOR, "constructor")
+    _check_postponed(k, r, r.postponed_recs, REC, "recursor")
+
+    for name in [b.quot, b.quot_mk, b.quot_lift, b.quot_ind]:
+        if name not in original:
+            continue
+        var mine = k.find(name)
+        if not mine:
+            raise rejection(
+                "Could not find quotient constant in final kernel env: "
+                + k.names.to_string(name)
+            )
+        if not same_constant(k, original[name], mine.value()):
+            raise rejection(
+                "Quotient constant mismatch on: " + k.names.to_string(name)
+            )

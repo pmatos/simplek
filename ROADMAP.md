@@ -38,7 +38,7 @@ The rules are transcribed from Lean v4.36.0:
   opaque constants. The type checker covers beta, delta, zeta, lazy delta
   reduction, function eta and proof irrelevance. Also included are the arena
   runner, the recorded verdicts and a term printer.
-- [ ] **M2: inductive types.** Mutual inductive types, generated constructors
+- [x] **M2: inductive types.** Mutual inductive types, generated constructors
   and recursors, iota reduction, K-like reduction, projections, structure
   eta, eta for unit-like types and quotients.
 - [ ] **M3: nested inductive types and literals.** Nested inductive types,

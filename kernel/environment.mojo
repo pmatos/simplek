@@ -126,7 +126,7 @@ struct ConstantInfo(Copyable, Movable):
         return self.is_unsafe
 
 
-struct Builtins(Movable):
+struct Builtins(Copyable, Movable):
     """Names that the kernel treats specially, interned once."""
 
     var nat: Int
@@ -139,6 +139,11 @@ struct Builtins(Movable):
     var string_of_list: Int
     var eager_reduce: Int
     var dont_care: Int
+    var eq: Int
+    var quot: Int
+    var quot_mk: Int
+    var quot_lift: Int
+    var quot_ind: Int
 
     def __init__(out self, mut names: Names):
         self.nat = names.parse("Nat")
@@ -156,6 +161,11 @@ struct Builtins(Movable):
         self.string_of_list = names.parse("String.ofList")
         self.eager_reduce = names.parse("eagerReduce")
         self.dont_care = names.parse("dontcare")
+        self.eq = names.parse("Eq")
+        self.quot = names.parse("Quot")
+        self.quot_mk = names.parse("Quot.mk")
+        self.quot_lift = names.parse("Quot.lift")
+        self.quot_ind = names.parse("Quot.ind")
 
 
 struct Kernel(Movable):

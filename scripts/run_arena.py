@@ -15,6 +15,7 @@ The script exits with 1 if any test is a mismatch.
 
 import argparse
 import pathlib
+import resource
 import subprocess
 import sys
 import time
@@ -32,12 +33,20 @@ def load_expected():
     return expected
 
 
+def raise_stack_limit():
+    # simplek walks terms recursively, and some tests nest terms deeply.
+    # Give it as much stack as the system allows.
+    _, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    resource.setrlimit(resource.RLIMIT_STACK, (hard, hard))
+
+
 def run_one(binary, path, timeout):
     start = time.monotonic()
     try:
         proc = subprocess.run(
             [str(binary), str(path)],
             check=False,
+            preexec_fn=raise_stack_limit,
             capture_output=True,
             text=True,
             timeout=timeout,

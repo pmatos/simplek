@@ -19,8 +19,11 @@ chapters:
 | `kernel/environment.mojo` | Declarations, the environment and the local context       |
 | `kernel/type_checker.mojo` | Type inference, reduction and definitional equality      |
 | `kernel/add_decl.mojo`  | Checking a declaration before it joins the environment      |
+| `kernel/inductive.mojo` | Inductive types, positivity, and generated recursors        |
+| `kernel/quot.mojo`      | The built-in quotient types                                 |
 | `kernel/json.mojo`, `kernel/export.mojo` | Reading Lean's NDJSON export format    |
 | `kernel/replay.mojo`    | Checking an export in dependency order                      |
+| `kernel/errors.mojo`    | How a failure becomes a rejection, a decline or a bug       |
 
 [ROADMAP.md](ROADMAP.md) lists what is done and what is missing. Until it
 is complete, simplek declines an export that needs a missing feature. It
@@ -40,6 +43,10 @@ scripts/run_arena.py              # compare every verdict with Lean's
 
 The expected verdicts in `tests/expected.tsv` come from Lean v4.36.0's
 `leanchecker --from-export`.
+
+simplek walks terms recursively, so a deeply nested term can overflow the
+default stack. Run `ulimit -s unlimited` first if that happens. The arena
+runner raises the limit itself.
 
 ## License
 

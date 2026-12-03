@@ -59,6 +59,38 @@ struct Names(Movable):
     def prefix(self, id: Int) -> Int:
         return self.nodes[id].prefix
 
+    def append_after(mut self, id: Int, suffix: String) -> Int:
+        """Add `suffix` to the last component: `a.b` becomes `a.b_ih`."""
+        var node = self.nodes[id]
+        if id != ANONYMOUS and not node.is_number:
+            var component = self.strings[node.component] + suffix
+            return self.string(node.prefix, component)
+        return self.string(id, suffix)
+
+    def is_prefix_of(self, p: Int, id: Int) -> Bool:
+        """Whether `p` is `id` or one of its prefixes, as `Nat` is of `Nat.succ`."""
+        var n = id
+        while True:
+            if n == p:
+                return True
+            if n == ANONYMOUS:
+                return False
+            n = self.nodes[n].prefix
+
+    def replace_prefix(mut self, id: Int, p: Int, new_p: Int) -> Int:
+        """Replace the prefix `p` of `id` by `new_p`: `List.cons` with `List`
+        replaced by the anonymous name becomes `cons`."""
+        if id == p:
+            return new_p
+        if id == ANONYMOUS:
+            return id
+        var node = self.nodes[id]
+        var rest = self.replace_prefix(node.prefix, p, new_p)
+        if node.is_number:
+            return self.number(rest, node.component)
+        var component = self.strings[node.component]
+        return self.string(rest, component)
+
     def to_string(self, id: Int) -> String:
         if id == ANONYMOUS:
             return "[anonymous]"
