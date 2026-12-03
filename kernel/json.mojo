@@ -4,6 +4,8 @@
 then asks for object fields, numbers, strings and arrays by node ID.
 """
 
+from kernel.errors import rejection
+
 comptime J_NULL = 0
 comptime J_BOOL = 1
 comptime J_NUMBER = 2
@@ -36,7 +38,7 @@ struct Json(Movable):
         _ = self._value()
         self._skip_space()
         if self._pos != len(self._src):
-            raise Error("invalid JSON: trailing characters")
+            raise rejection("invalid JSON: trailing characters")
 
     # --- Queries ---------------------------------------------------------
 
@@ -70,7 +72,7 @@ struct Json(Movable):
     def nat(self, node: Int, what: String) raises -> Int:
         """A natural number that fits in an Int."""
         if node == -1 or self.kinds[node] != J_NUMBER:
-            raise Error(what + " invalid")
+            raise rejection(what + " invalid")
         var digits = self.texts[node]
         if digits.byte_length() > 18:
             raise Error("unsupported: number too large: " + digits)
@@ -78,17 +80,17 @@ struct Json(Movable):
 
     def string(self, node: Int, what: String) raises -> String:
         if node == -1 or self.kinds[node] != J_STRING:
-            raise Error(what + " invalid")
+            raise rejection(what + " invalid")
         return self.texts[node]
 
     def boolean(self, node: Int, what: String) raises -> Bool:
         if node == -1 or self.kinds[node] != J_BOOL:
-            raise Error(what + " invalid")
+            raise rejection(what + " invalid")
         return self.numbers[node] == 1
 
     def array(self, node: Int, what: String) raises -> List[Int]:
         if node == -1 or self.kinds[node] != J_ARRAY:
-            raise Error(what + " invalid")
+            raise rejection(what + " invalid")
         return self.children[node].copy()
 
     # --- Parsing ---------------------------------------------------------
@@ -110,13 +112,13 @@ struct Json(Movable):
 
     def _peek(self) raises -> Int:
         if self._pos >= len(self._src):
-            raise Error("invalid JSON: unexpected end")
+            raise rejection("invalid JSON: unexpected end")
         return Int(self._src[self._pos])
 
     def _expect(mut self, word: String) raises:
         for b in word.as_bytes():
             if self._peek() != Int(b):
-                raise Error("invalid JSON")
+                raise rejection("invalid JSON")
             self._pos += 1
 
     def _value(mut self) raises -> Int:
@@ -153,7 +155,7 @@ struct Json(Movable):
         while True:
             self._skip_space()
             if self._peek() != ord('"'):
-                raise Error("invalid JSON: expected a key")
+                raise rejection("invalid JSON: expected a key")
             var key = self._string()
             self._skip_space()
             self._expect(":")
@@ -166,7 +168,7 @@ struct Json(Movable):
             if c == ord("}"):
                 return node
             if c != ord(","):
-                raise Error("invalid JSON: expected , or }")
+                raise rejection("invalid JSON: expected , or }")
 
     def _array(mut self) raises -> Int:
         var node = self._new(J_ARRAY)
@@ -184,7 +186,7 @@ struct Json(Movable):
             if c == ord("]"):
                 return node
             if c != ord(","):
-                raise Error("invalid JSON: expected , or ]")
+                raise rejection("invalid JSON: expected , or ]")
 
     def _number(mut self) raises -> Int:
         # The export only writes natural numbers.
@@ -198,11 +200,11 @@ struct Json(Movable):
             value = value * 10 + (c - ord("0"))
             self._pos += 1
         if self._pos == start:
-            raise Error("invalid JSON: unexpected character")
+            raise rejection("invalid JSON: unexpected character")
         if self._pos < len(self._src):
             var c = Int(self._src[self._pos])
             if c == ord(".") or c == ord("e") or c == ord("E"):
-                raise Error("invalid JSON: expected a natural number")
+                raise rejection("invalid JSON: expected a natural number")
         var digits = String()
         for i in range(start, self._pos):
             digits += chr(Int(self._src[i]))
@@ -258,7 +260,7 @@ struct Json(Movable):
             elif c >= ord("A") and c <= ord("F"):
                 d = c - ord("A") + 10
             else:
-                raise Error("invalid JSON: bad \\u escape")
+                raise rejection("invalid JSON: bad \\u escape")
             v = v * 16 + d
         return v
 

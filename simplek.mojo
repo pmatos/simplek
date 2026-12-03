@@ -7,12 +7,13 @@ The exit code follows the Lean Kernel Arena:
     0  accept   every declaration checks
     1  reject   some declaration fails, or the export is malformed
     2  decline  the export needs a feature that simplek lacks
-    3  error    simplek could not run, for example a missing file
+    3  error    simplek could not run, or hit a bug of its own
 """
 
 from std.sys import argv, exit
 
 from kernel.environment import Kernel
+from kernel.errors import is_rejection, is_unsupported, without_tag
 from kernel.export import read_export
 from kernel.replay import replay
 
@@ -39,10 +40,13 @@ def main():
         replay(k, export^)
     except e:
         var msg = String(e)
-        if msg.startswith("unsupported:"):
+        if is_unsupported(msg):
             print("simplek declines the export:", msg)
             exit(DECLINE)
-        print("simplek rejects the export:", msg)
-        exit(REJECT)
+        if is_rejection(msg):
+            print("simplek rejects the export:", without_tag(msg))
+            exit(REJECT)
+        print("simplek failed with an internal error:", msg)
+        exit(ERROR)
     print("simplek accepts the export")
     exit(ACCEPT)

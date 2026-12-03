@@ -15,6 +15,7 @@ of the `lean4export` repository. This module follows Lean's reader,
 an unknown index, or a duplicate declaration makes the whole export fail.
 """
 
+from kernel.errors import rejection
 from kernel.environment import (
     ConstantInfo,
     Kernel,
@@ -71,19 +72,19 @@ struct Reader:
     def name(self, index: Int) raises -> Int:
         var found = self.names.get(index)
         if not found:
-            raise Error(String("Name not found ", index))
+            raise rejection(String("Name not found ", index))
         return found.value()
 
     def level(self, index: Int) raises -> Int:
         var found = self.levels.get(index)
         if not found:
-            raise Error(String("Level not found ", index))
+            raise rejection(String("Level not found ", index))
         return found.value()
 
     def expr(self, index: Int) raises -> Int:
         var found = self.exprs.get(index)
         if not found:
-            raise Error(String("Expr not found ", index))
+            raise rejection(String("Expr not found ", index))
         return found.value()
 
     def name_list(self, j: Json, node: Int, what: String) raises -> List[Int]:
@@ -95,21 +96,20 @@ struct Reader:
     def add_const(mut self, mut k: Kernel, var info: ConstantInfo) raises:
         var name = info.name
         if name in self.result.constants:
-            raise Error("Duplicate declaration: " + k.names.to_string(name))
+            raise rejection("Duplicate declaration: " + k.names.to_string(name))
         self.result.constants[name] = info^
         self.result.order.append(name)
 
 
 def read_export(mut k: Kernel, text: String) raises -> Export:
     var r = Reader()
-    var first = True
-    for line in text.split("\n"):
-        if first:
-            first = False
-            continue
-        if line.byte_length() == 0:
-            continue
-        _read_line(k, r, String(line))
+    var lines = text.split("\n")
+    # The first line holds metadata and is skipped. The empty piece after
+    # the last newline marks the end. Any other empty line is an error.
+    for i in range(1, len(lines)):
+        if i == len(lines) - 1 and lines[i].byte_length() == 0:
+            break
+        _read_line(k, r, String(lines[i]))
     return r^.finish()
 
 
@@ -128,7 +128,7 @@ def _read_line(mut k: Kernel, mut r: Reader, line: String) raises:
     var j = Json(line)
     var root = j.root()
     if j.kind(root) != J_OBJECT:
-        raise Error("Expected JSON object")
+        raise rejection("Expected JSON object")
     if _two_keys(j, "in"):
         var idx = j.nat(j.field(root, "in"), "name index")
         var key = _other_key(j, "in")
@@ -141,9 +141,9 @@ def _read_line(mut k: Kernel, mut r: Reader, line: String) raises:
             var pre = r.name(j.nat(j.field(data, "pre"), "Name.num"))
             name = k.names.number(pre, j.nat(j.field(data, "i"), "Name.num"))
         else:
-            raise Error("Unknown export object with key " + key)
+            raise rejection("Unknown export object with key " + key)
         if idx in r.names:
-            raise Error(String("Name index ", idx, " bound twice"))
+            raise rejection(String("Name index ", idx, " bound twice"))
         r.names[idx] = name
         return
     if _two_keys(j, "il"):
@@ -156,31 +156,31 @@ def _read_line(mut k: Kernel, mut r: Reader, line: String) raises:
         elif key == "max" or key == "imax":
             var pair = j.array(data, "Level.max")
             if len(pair) != 2:
-                raise Error("Level.max invalid")
+                raise rejection("Level.max invalid")
             var a = r.level(j.nat(pair[0], "Level.max"))
             var b = r.level(j.nat(pair[1], "Level.max"))
             level = k.levels.max_core(a, b) if key == "max" else k.levels.imax_core(a, b)
         elif key == "param":
             level = k.levels.param(r.name(j.nat(data, "Level.param")))
         else:
-            raise Error("Unknown export object with key " + key)
+            raise rejection("Unknown export object with key " + key)
         if idx in r.levels:
-            raise Error(String("Level index ", idx, " bound twice"))
+            raise rejection(String("Level index ", idx, " bound twice"))
         r.levels[idx] = level
         return
     if _two_keys(j, "ie"):
         var idx = j.nat(j.field(root, "ie"), "expr index")
         var e = _read_expr(k, r, j, _other_key(j, "ie"))
         if idx in r.exprs:
-            raise Error(String("Expr index ", idx, " bound twice"))
+            raise rejection(String("Expr index ", idx, " bound twice"))
         r.exprs[idx] = e
         return
     if j.num_keys(root) != 1:
-        raise Error("Unknown export object")
+        raise rejection("Unknown export object")
     var key = j.key_at(root, 0)
     var data = j.field(root, key)
     if j.kind(data) != J_OBJECT:
-        raise Error("Unknown export object with key " + key)
+        raise rejection("Unknown export object with key " + key)
     if key == "axiom":
         var info = _header(k, r, j, data, AXIOM, "axiomInfo")
         info.is_unsafe = j.boolean(j.field(data, "isUnsafe"), "axiomInfo")
@@ -190,7 +190,7 @@ def _read_line(mut k: Kernel, mut r: Reader, line: String) raises:
         info.value = r.expr(j.nat(j.field(data, "value"), "defnInfo"))
         var hints = j.field(data, "hints")
         if hints == -1:
-            raise Error("defnInfo invalid")
+            raise rejection("defnInfo invalid")
         if j.kind(hints) == J_OBJECT:
             info.hint = HINT_REGULAR
             # Lean stores the height as a UInt32.
@@ -202,7 +202,7 @@ def _read_line(mut k: Kernel, mut r: Reader, line: String) raises:
             elif h == "abbrev":
                 info.hint = HINT_ABBREV
             else:
-                raise Error("defnInfo invalid")
+                raise rejection("defnInfo invalid")
         var safety = j.string(j.field(data, "safety"), "defnInfo")
         if safety == "safe":
             info.safety = SAFE
@@ -211,7 +211,7 @@ def _read_line(mut k: Kernel, mut r: Reader, line: String) raises:
         elif safety == "partial":
             info.safety = PARTIAL
         else:
-            raise Error("Unknown safety parameter: " + safety)
+            raise rejection("Unknown safety parameter: " + safety)
         info.all = r.name_list(j, j.field(data, "all"), "defnInfo")
         r.add_const(k, info^)
     elif key == "thm":
@@ -239,12 +239,12 @@ def _read_line(mut k: Kernel, mut r: Reader, line: String) raises:
         elif kind == "ind":
             info.quot_kind = QUOT_IND
         else:
-            raise Error("unknown quot kind: " + kind)
+            raise rejection("unknown quot kind: " + kind)
         r.add_const(k, info^)
     elif key == "inductive":
         _read_inductive(k, r, j, data)
     else:
-        raise Error("Unknown export object with key " + key)
+        raise rejection("Unknown export object with key " + key)
 
 
 def _header(
@@ -324,7 +324,7 @@ def _read_expr(mut k: Kernel, r: Reader, j: Json, key: String) raises -> Int:
         var body = r.expr(j.nat(j.field(data, "body"), "Expr.binder"))
         var info = j.string(j.field(data, "binderInfo"), "Expr.binder")
         if not _binder_info_ok(info):
-            raise Error("Invalid binder info: " + info)
+            raise rejection("Invalid binder info: " + info)
         return k.exprs.binder(LAM if key == "lam" else PI, name, type, body)
     if key == "letE":
         var name = r.name(j.nat(j.field(data, "name"), "Expr.letE"))
@@ -346,19 +346,19 @@ def _read_expr(mut k: Kernel, r: Reader, j: Json, key: String) raises -> Int:
     if key == "mdata":
         var e = r.expr(j.nat(j.field(data, "expr"), "Expr.mdata"))
         if j.kind(j.field(data, "data")) != J_OBJECT:
-            raise Error("Expr.mdata invalid")
+            raise rejection("Expr.mdata invalid")
         return k.exprs.mdata(e)
-    raise Error("Unknown export object with key " + key)
+    raise rejection("Unknown export object with key " + key)
 
 
 def _canonical_nat(digits: String) raises -> String:
     """Check that `digits` is a natural number and drop leading zeros."""
     if digits.byte_length() == 0:
-        raise Error("Expr.lit natVal invalid")
+        raise rejection("Expr.lit natVal invalid")
     var out = String()
     for b in digits.as_bytes():
         if Int(b) < ord("0") or Int(b) > ord("9"):
-            raise Error("Expr.lit natVal invalid")
+            raise rejection("Expr.lit natVal invalid")
         if out.byte_length() == 0 and Int(b) == ord("0"):
             continue
         out += chr(Int(b))

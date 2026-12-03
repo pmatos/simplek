@@ -15,6 +15,7 @@ declaration that is being checked. The type checker's functions take it as
 their first argument.
 """
 
+from kernel.errors import rejection
 from kernel.expr import Exprs, NO_EXPR
 from kernel.level import Levels
 from kernel.name import Names
@@ -199,7 +200,7 @@ struct Kernel(Movable):
     def get(self, name: Int) raises -> ConstantInfo:
         var found = self.constants.get(name)
         if not found:
-            raise Error("unknown constant '", self.names.to_string(name), "'")
+            raise rejection("unknown constant '" + self.names.to_string(name) + "'")
         return found.value().copy()
 
     def mk_local_decl(mut self, user_name: Int, type: Int, value: Int = NO_EXPR) -> Int:

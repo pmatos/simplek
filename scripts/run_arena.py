@@ -8,6 +8,8 @@ build simplek with scripts/build.sh, then run:
     scripts/run_arena.py [--timeout SECONDS] [--tests DIR] [PATTERN]
 
 Each test gets one outcome: match, mismatch, declined, timeout or crash.
+A test listed in tests/expected.tsv but absent from the test directory is
+counted as missing, and a test file with no recorded verdict as unlisted.
 The script exits with 1 if any test is a mismatch.
 """
 
@@ -18,7 +20,7 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VERDICTS = {0: "accept", 1: "reject", 2: "decline"}
+VERDICTS = {0: "accept", 1: "reject", 2: "decline", 3: "error"}
 
 
 def load_expected():
@@ -59,20 +61,34 @@ def main():
 
     tests = pathlib.Path(args.tests)
     expected = load_expected()
-    counts = {"match": 0, "mismatch": 0, "declined": 0, "timeout": 0, "crash": 0}
+    counts = {
+        "match": 0,
+        "mismatch": 0,
+        "declined": 0,
+        "timeout": 0,
+        "crash": 0,
+        "missing": 0,
+        "unlisted": 0,
+    }
     noteworthy = []
+    present = {str(p.relative_to(tests)) for p in tests.rglob("*.ndjson")}
+    for rel in sorted(present - set(expected)):
+        if args.pattern in rel:
+            counts["unlisted"] += 1
+            noteworthy.append(f"unlisted  {rel}")
     for rel in sorted(expected):
         if args.pattern not in rel:
             continue
         path = tests / rel
         if not path.exists():
-            print(f"missing test file: {path}", file=sys.stderr)
-            sys.exit(2)
+            counts["missing"] += 1
+            noteworthy.append(f"missing   {rel}")
+            continue
         verdict, elapsed, detail = run_one(args.binary, path, args.timeout)
         if verdict == "decline":
             outcome = "declined"
-        elif verdict in ("timeout", "crash"):
-            outcome = verdict
+        elif verdict in ("timeout", "crash", "error"):
+            outcome = "crash" if verdict == "error" else verdict
         elif verdict == expected[rel]:
             outcome = "match"
         else:

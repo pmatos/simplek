@@ -19,6 +19,7 @@ own modules. Until those exist, the code raises an `unsupported:` error
 wherever it would need them, so a missing rule never decides a verdict.
 """
 
+from kernel.errors import rejection
 from kernel.environment import (
     Kernel,
     ConstantInfo,
@@ -123,7 +124,7 @@ def ensure_sort(mut k: Kernel, e: Int, source: Int) raises -> Int:
     var r = whnf(k, e)
     if k.exprs.kind(r) == SORT:
         return r
-    raise Error("type expected: " + k.show(source))
+    raise rejection("type expected: " + k.show(source))
 
 
 def ensure_pi(mut k: Kernel, e: Int, source: Int) raises -> Int:
@@ -133,7 +134,7 @@ def ensure_pi(mut k: Kernel, e: Int, source: Int) raises -> Int:
     var r = whnf(k, e)
     if k.exprs.kind(r) == PI:
         return r
-    raise Error("function expected: " + k.show(source))
+    raise rejection("function expected: " + k.show(source))
 
 
 def check_level(k: Kernel, l: Int) raises:
@@ -141,7 +142,7 @@ def check_level(k: Kernel, l: Int) raises:
         return
     var missing = k.levels.undefined_param(l, k.lparams)
     if missing != -1:
-        raise Error(
+        raise rejection(
             "invalid reference to undefined universe level parameter '"
             + k.names.to_string(missing)
             + "'"
@@ -152,7 +153,7 @@ def infer(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
     """The type of `e`. With `infer_only`, `e` is trusted to be well typed
     and only enough work is done to compute its type."""
     if k.exprs.has_loose_bvars(e):
-        raise Error(
+        raise rejection(
             "type checker does not support loose bound variables, replace"
             " them with free variables before invoking it"
         )
@@ -181,7 +182,7 @@ def infer(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
         return infer_app(k, e, infer_only)
     if n.kind == LET:
         return infer_let(k, e, infer_only)
-    raise Error("unexpected expression")
+    raise rejection("unexpected expression")
 
 
 def infer_constant(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
@@ -189,7 +190,7 @@ def infer_constant(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
     var info = k.get(name)
     var us = k.exprs.levels_of(e)
     if len(info.lparams) != len(us):
-        raise Error(
+        raise rejection(
             String(
                 "incorrect number of universe levels parameters for '",
                 k.names.to_string(name),
@@ -205,13 +206,13 @@ def infer_constant(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
             info.safety == UNSAFE if info.kind == DEFN else info.is_unsafe
         )
         if is_unsafe and k.safety != UNSAFE:
-            raise Error(
+            raise rejection(
                 "invalid declaration, it uses unsafe declaration '"
                 + k.names.to_string(name)
                 + "'"
             )
         if info.kind == DEFN and info.safety == PARTIAL and k.safety == SAFE:
-            raise Error(
+            raise rejection(
                 "invalid declaration, safe declaration must not contain"
                 " partial declaration '"
                 + k.names.to_string(name)
@@ -288,7 +289,7 @@ def infer_app(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
         else:
             ok = is_def_eq(k, a_type, d_type)
         if not ok:
-            raise Error(
+            raise rejection(
                 "application type mismatch: "
                 + k.show(e)
                 + "\nargument has type "
@@ -325,7 +326,7 @@ def infer_let(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
             _ = ensure_sort(k, infer(k, type, infer_only), type)
             var value_type = infer(k, value, infer_only)
             if not is_def_eq(k, value_type, type):
-                raise Error(
+                raise rejection(
                     "let value type mismatch for '"
                     + k.names.to_string(n.a)
                     + "'"
@@ -353,42 +354,42 @@ def infer_proj(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
     var args = k.exprs.app_args(type)
     var head = k.exprs.app_fn(type)
     if k.exprs.kind(head) != CONST or k.exprs.node(head).a != struct_name:
-        raise Error(invalid)
+        raise rejection(invalid)
     var found = k.find(struct_name)
     if not found or found.value().kind != INDUCT:
-        raise Error(invalid)
+        raise rejection(invalid)
     var info = found.value().copy()
     if (
         len(info.ctors) != 1
         or len(args) != info.num_params + info.num_indices
     ):
-        raise Error(invalid)
+        raise rejection(invalid)
     var ctor = k.get(info.ctors[0])
     var r = instantiate_type_lparams(k, ctor, k.exprs.levels_of(head))
     for i in range(info.num_params):
         r = whnf(k, r)
         if k.exprs.kind(r) != PI:
-            raise Error(invalid)
+            raise rejection(invalid)
         r = k.exprs.instantiate1(k.exprs.binding_body(r), args[i])
     var is_prop_type = is_prop(k, type)
     for i in range(idx):
         r = whnf(k, r)
         if k.exprs.kind(r) != PI:
-            raise Error(invalid)
+            raise rejection(invalid)
         var body = k.exprs.binding_body(r)
         if k.exprs.has_loose_bvars(body):
             # A proof cannot be projected to data that later fields use.
             if is_prop_type and not is_prop(k, k.exprs.binding_domain(r)):
-                raise Error(invalid)
+                raise rejection(invalid)
             r = k.exprs.instantiate1(body, k.exprs.proj(struct_name, i, c))
         else:
             r = body
     r = whnf(k, r)
     if k.exprs.kind(r) != PI:
-        raise Error(invalid)
+        raise rejection(invalid)
     r = k.exprs.binding_domain(r)
     if is_prop_type and not is_prop(k, r):
-        raise Error(invalid)
+        raise rejection(invalid)
     return r
 
 

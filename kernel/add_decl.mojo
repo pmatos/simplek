@@ -14,6 +14,7 @@ must be a proposition. An axiom has no value: it is simply assumed.
 This module follows `src/kernel/environment.cpp`.
 """
 
+from kernel.errors import rejection
 from kernel.environment import (
     ConstantInfo,
     Kernel,
@@ -36,30 +37,30 @@ def _begin(mut k: Kernel, info: ConstantInfo):
 
 def check_constant_val(mut k: Kernel, info: ConstantInfo) raises:
     if info.name in k.constants:
-        raise Error(
+        raise rejection(
             "already declared: '" + k.names.to_string(info.name) + "'"
         )
     for i in range(len(info.lparams)):
         for j in range(i + 1, len(info.lparams)):
             if info.lparams[i] == info.lparams[j]:
-                raise Error(
+                raise rejection(
                     "failed to add declaration to environment, duplicate"
                     " universe level parameter: '"
                     + k.names.to_string(info.lparams[i])
                     + "'"
                 )
     if k.exprs.has_fvar(info.type):
-        raise Error("declaration has free variables")
+        raise rejection("declaration has free variables")
     var sort = infer(k, info.type, False)
     _ = ensure_sort(k, sort, info.type)
 
 
 def _check_value(mut k: Kernel, info: ConstantInfo) raises:
     if k.exprs.has_fvar(info.value):
-        raise Error("declaration has free variables")
+        raise rejection("declaration has free variables")
     var value_type = infer(k, info.value, False)
     if not is_def_eq(k, value_type, info.type):
-        raise Error(
+        raise rejection(
             "declaration type mismatch, '"
             + k.names.to_string(info.name)
             + "' has type\n  "
@@ -79,7 +80,7 @@ def add_decl(mut k: Kernel, info: ConstantInfo) raises:
     check_constant_val(k, info)
     if info.kind == THM:
         if not is_prop(k, info.type):
-            raise Error(
+            raise rejection(
                 "theorem type is not Prop: '"
                 + k.names.to_string(info.name)
                 + "'"

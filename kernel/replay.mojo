@@ -17,6 +17,7 @@ This module follows `src/Lean/Replay.lean` and the `--from-export` path of
 `src/LeanChecker.lean`.
 """
 
+from kernel.errors import is_rejection, rejection, without_tag
 from kernel.add_decl import add_decl
 from kernel.environment import (
     ConstantInfo,
@@ -138,13 +139,13 @@ def replay_constant(mut k: Kernel, mut r: Replay, name: Int) raises:
         _ = r.pending.pop(name, False)
     except e:
         var msg = String(e)
-        if msg.startswith("unsupported:"):
+        if not is_rejection(msg):
             raise e^
-        raise Error(
+        raise rejection(
             "while replaying declaration '"
             + k.names.to_string(name)
             + "':\n"
-            + msg
+            + without_tag(msg)
         )
 
 
