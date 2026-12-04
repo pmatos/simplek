@@ -1,3 +1,6 @@
 .ultraplan/
 __pycache__/
 .claude/settings.local.json
+/build/
+/tests/arena
+/.venv/

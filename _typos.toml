@@ -1,0 +1,3 @@
+[default.extend-words]
+# Lean's name for a theorem, and a key of the export format.
+thm = "thm"
