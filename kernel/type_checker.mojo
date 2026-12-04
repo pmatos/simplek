@@ -14,9 +14,8 @@ same order and with the same names. Lean also keeps caches of earlier
 results. They change how fast the kernel runs, not what it answers, so
 simplek leaves them out.
 
-Rules that belong to inductive types, quotients and literals live in their
-own modules. Until those exist, the code raises an `unsupported:` error
-wherever it would need them, so a missing rule never decides a verdict.
+Inductive types, quotients and literals each have a module of their own.
+The reduction rules for them are here, because they call `whnf`.
 """
 
 from kernel.errors import rejection
@@ -51,6 +50,16 @@ from kernel.expr import (
     STR_LIT,
     sublist,
 )
+from kernel.literals import (
+    check_nat_size,
+    is_nat_lit_ext,
+    nat_binop,
+    nat_lit_to_constructor,
+    nat_value,
+    mk_nat_lit,
+    string_lit_to_constructor,
+)
+from kernel.nat import BigNat, add, sub
 
 comptime L_FALSE = 0
 comptime L_TRUE = 1
@@ -149,6 +158,16 @@ def check_level(k: Kernel, l: Int) raises:
         )
 
 
+def check(mut k: Kernel, e: Int, lparams: List[Int]) raises -> Int:
+    """Type check `e`, a closed term that may use only the universe
+    parameters `lparams`, and return its type."""
+    k.lparams = lparams.copy()
+    k.check_lparams = True
+    var t = infer(k, e, False)
+    k.check_lparams = False
+    return t
+
+
 def infer(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
     """The type of `e`. With `infer_only`, `e` is trusted to be well typed
     and only enough work is done to compute its type."""
@@ -159,6 +178,9 @@ def infer(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
         )
     var n = k.exprs.node(e)
     if n.kind == NAT_LIT:
+        # Bound the literals that enter the kernel, as `reduce_nat` bounds
+        # the ones that it computes.
+        check_nat_size(k, nat_value(k, e).size_in_bytes())
         return k.exprs.const(k.builtins.nat, [], k.levels)
     if n.kind == STR_LIT:
         return k.exprs.const(k.builtins.string, [], k.levels)
@@ -531,32 +553,6 @@ def to_ctor_when_structure(
     return expand_eta_struct(k, e_type, e)
 
 
-def nat_lit_to_constructor(mut k: Kernel, e: Int) -> Int:
-    """`0` becomes `Nat.zero`, and `n+1` becomes `Nat.succ n`."""
-    var digits = k.exprs.literal_value(e)
-    if digits == "0":
-        return k.exprs.const(k.builtins.nat_zero, [], k.levels)
-    var succ = k.exprs.const(k.builtins.nat_succ, [], k.levels)
-    return k.exprs.app(succ, k.exprs.literal(NAT_LIT, decimal_pred(digits)))
-
-
-def decimal_pred(digits: String) -> String:
-    """Subtract one from a positive number written in decimal."""
-    var bytes = List[UInt8](digits.as_bytes())
-    var i = len(bytes) - 1
-    while bytes[i] == UInt8(ord("0")):
-        bytes[i] = UInt8(ord("9"))
-        i -= 1
-    bytes[i] -= 1
-    var start = 0
-    while start < len(bytes) - 1 and bytes[start] == UInt8(ord("0")):
-        start += 1
-    var out = List[UInt8]()
-    for j in range(start, len(bytes)):
-        out.append(bytes[j])
-    return String(unsafe_from_utf8=out)
-
-
 def inductive_reduce_rec(
     mut k: Kernel, e: Int, cheap_rec: Bool, cheap_proj: Bool
 ) raises -> Int:
@@ -580,7 +576,9 @@ def inductive_reduce_rec(
     if k.exprs.kind(major) == NAT_LIT:
         major = nat_lit_to_constructor(k, major)
     elif k.exprs.kind(major) == STR_LIT:
-        unsupported("recursion on String literals")
+        major = _rec_whnf(
+            k, string_lit_to_constructor(k, major), cheap_rec, cheap_proj
+        )
     else:
         major = to_ctor_when_structure(
             k, major_induct(k, rec), major, cheap_rec, cheap_proj
@@ -628,9 +626,10 @@ def reduce_recursor(
 
 def reduce_proj_core(mut k: Kernel, c: Int, struct_name: Int, idx: Int) raises -> Int:
     """If `c` is a constructor application, return its field `idx`."""
+    var ctor_app = c
     if k.exprs.kind(c) == STR_LIT:
-        unsupported("projections of String literals")
-    var mk = k.exprs.app_fn(c)
+        ctor_app = whnf(k, string_lit_to_constructor(k, c))
+    var mk = k.exprs.app_fn(ctor_app)
     if k.exprs.kind(mk) != CONST:
         return NO_EXPR
     var found = k.find(k.exprs.node(mk).a)
@@ -639,7 +638,7 @@ def reduce_proj_core(mut k: Kernel, c: Int, struct_name: Int, idx: Int) raises -
     ref info = found.value()
     if info.induct != struct_name:
         return NO_EXPR
-    var args = k.exprs.app_args(c)
+    var args = k.exprs.app_args(ctor_app)
     if info.num_params + idx < len(args):
         return args[info.num_params + idx]
     return NO_EXPR
@@ -742,12 +741,9 @@ def unfold_definition(mut k: Kernel, e: Int) -> Int:
     return unfold_definition_core(k, e)
 
 
-def is_nat_lit_ext(k: Kernel, e: Int) -> Bool:
-    return is_plain_const(k, e, k.builtins.nat_zero) or k.exprs.kind(e) == NAT_LIT
-
-
 def reduce_nat(mut k: Kernel, e: Int) raises -> Int:
-    """Compute `Nat.succ n` and binary `Nat` operations on literals."""
+    """Compute `Nat.succ n` and the binary `Nat` operations when their
+    arguments reduce to literals. See `kernel.literals`."""
     var nargs = k.exprs.num_args(e)
     if nargs == 1:
         var f = k.exprs.node(e).a
@@ -755,12 +751,15 @@ def reduce_nat(mut k: Kernel, e: Int) raises -> Int:
             var arg = whnf(k, k.exprs.node(e).b)
             if not is_nat_lit_ext(k, arg):
                 return NO_EXPR
-            unsupported("Nat literal arithmetic")
+            var v = add(nat_value(k, arg), BigNat(1))
+            check_nat_size(k, v.size_in_bytes())
+            return mk_nat_lit(k, v)
     elif nargs == 2:
         var f = k.exprs.app_fn(e)
         if k.exprs.kind(f) != CONST or len(k.exprs.levels_of(f)) != 0:
             return NO_EXPR
-        if k.exprs.node(f).a not in k.builtins.nat_binops:
+        var op = k.exprs.node(f).a
+        if op not in k.builtins.nat_binops:
             return NO_EXPR
         var args = k.exprs.app_args(e)
         var a1 = whnf(k, args[0])
@@ -769,7 +768,7 @@ def reduce_nat(mut k: Kernel, e: Int) raises -> Int:
         var a2 = whnf(k, args[1])
         if not is_nat_lit_ext(k, a2):
             return NO_EXPR
-        unsupported("Nat literal arithmetic")
+        return nat_binop(k, op, nat_value(k, a1), nat_value(k, a2))
     return NO_EXPR
 
 
@@ -1027,7 +1026,7 @@ def is_nat_zero(k: Kernel, e: Int) -> Bool:
 def nat_pred(mut k: Kernel, e: Int) raises -> Int:
     """For `Nat.succ n` or a positive literal, the predecessor."""
     if k.exprs.kind(e) == NAT_LIT and k.exprs.literal_value(e) != "0":
-        unsupported("Nat literal arithmetic")
+        return mk_nat_lit(k, sub(nat_value(k, e), BigNat(1)))
     if (
         k.exprs.kind(e) == APP
         and is_plain_const(k, k.exprs.node(e).a, k.builtins.nat_succ)
@@ -1087,10 +1086,24 @@ def lazy_delta_proj_reduction(
             return is_def_eq_core(k, t_n, s_n)
 
 
-def try_string_lit_expansion(mut k: Kernel, t: Int, s: Int) raises -> Int:
-    if k.exprs.kind(t) == STR_LIT or k.exprs.kind(s) == STR_LIT:
-        unsupported("String literals")
+def try_string_lit_expansion_core(mut k: Kernel, t: Int, s: Int) raises -> Int:
+    if (
+        k.exprs.kind(t) == STR_LIT
+        and k.exprs.kind(s) == APP
+        and is_plain_const(k, k.exprs.node(s).a, k.builtins.string_of_list)
+    ):
+        var t_c = whnf(k, string_lit_to_constructor(k, t))
+        return _lbool(is_def_eq_core(k, t_c, s))
     return L_UNDEF
+
+
+def try_string_lit_expansion(mut k: Kernel, t: Int, s: Int) raises -> Int:
+    """A `String` literal equals `String.ofList` applied to its
+    characters."""
+    var r = try_string_lit_expansion_core(k, t, s)
+    if r != L_UNDEF:
+        return r
+    return try_string_lit_expansion_core(k, s, t)
 
 
 def is_def_eq_unit_like(mut k: Kernel, t: Int, s: Int) raises -> Bool:

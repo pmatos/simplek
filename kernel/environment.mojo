@@ -126,6 +126,17 @@ struct ConstantInfo(Copyable, Movable):
         return self.is_unsafe
 
 
+@fieldwise_init
+struct IndType(Copyable, Movable):
+    """One type of an inductive declaration: its name, its type, and its
+    constructors."""
+
+    var name: Int
+    var type: Int
+    var ctor_names: List[Int]
+    var ctor_types: List[Int]
+
+
 struct Builtins(Copyable, Movable):
     """Names that the kernel treats specially, interned once."""
 
@@ -133,10 +144,28 @@ struct Builtins(Copyable, Movable):
     var nat_zero: Int
     var nat_succ: Int
     var nat_binops: List[Int]
+    var nat_add: Int
+    var nat_sub: Int
+    var nat_mul: Int
+    var nat_pow: Int
+    var nat_gcd: Int
+    var nat_mod: Int
+    var nat_div: Int
+    var nat_beq: Int
+    var nat_ble: Int
+    var nat_land: Int
+    var nat_lor: Int
+    var nat_xor: Int
+    var nat_shift_left: Int
+    var nat_shift_right: Int
     var bool_true: Int
     var bool_false: Int
     var string: Int
     var string_of_list: Int
+    var char: Int
+    var char_of_nat: Int
+    var list_cons: Int
+    var list_nil: Int
     var eager_reduce: Int
     var dont_care: Int
     var eq: Int
@@ -149,16 +178,34 @@ struct Builtins(Copyable, Movable):
         self.nat = names.parse("Nat")
         self.nat_zero = names.parse("Nat.zero")
         self.nat_succ = names.parse("Nat.succ")
-        self.nat_binops = []
-        for op in [
-            "add", "sub", "mul", "pow", "gcd", "mod", "div", "beq", "ble",
-            "land", "lor", "xor", "shiftLeft", "shiftRight",
-        ]:
-            self.nat_binops.append(names.string(self.nat, op))
+        self.nat_add = names.parse("Nat.add")
+        self.nat_sub = names.parse("Nat.sub")
+        self.nat_mul = names.parse("Nat.mul")
+        self.nat_pow = names.parse("Nat.pow")
+        self.nat_gcd = names.parse("Nat.gcd")
+        self.nat_mod = names.parse("Nat.mod")
+        self.nat_div = names.parse("Nat.div")
+        self.nat_beq = names.parse("Nat.beq")
+        self.nat_ble = names.parse("Nat.ble")
+        self.nat_land = names.parse("Nat.land")
+        self.nat_lor = names.parse("Nat.lor")
+        self.nat_xor = names.parse("Nat.xor")
+        self.nat_shift_left = names.parse("Nat.shiftLeft")
+        self.nat_shift_right = names.parse("Nat.shiftRight")
+        self.nat_binops = [
+            self.nat_add, self.nat_sub, self.nat_mul, self.nat_pow,
+            self.nat_gcd, self.nat_mod, self.nat_div, self.nat_beq,
+            self.nat_ble, self.nat_land, self.nat_lor, self.nat_xor,
+            self.nat_shift_left, self.nat_shift_right,
+        ]
         self.bool_true = names.parse("Bool.true")
         self.bool_false = names.parse("Bool.false")
         self.string = names.parse("String")
         self.string_of_list = names.parse("String.ofList")
+        self.char = names.parse("Char")
+        self.char_of_nat = names.parse("Char.ofNat")
+        self.list_cons = names.parse("List.cons")
+        self.list_nil = names.parse("List.nil")
         self.eager_reduce = names.parse("eagerReduce")
         self.dont_care = names.parse("dontcare")
         self.eq = names.parse("Eq")
@@ -175,6 +222,9 @@ struct Kernel(Movable):
     var exprs: Exprs
     var constants: Dict[Int, ConstantInfo]
     var quot_initialized: Bool
+    # The largest `Nat` literal, in bytes, that the kernel will build. See
+    # `kernel.literals`.
+    var nat_max_size: Int
 
     # The local context: free variable i has type fvar_types[i], the value
     # fvar_values[i] (NO_EXPR unless it came from a `let`), and a user name.
@@ -196,6 +246,7 @@ struct Kernel(Movable):
         self.exprs = Exprs()
         self.constants = {}
         self.quot_initialized = False
+        self.nat_max_size = 128 * 1024 * 1024
         self.fvar_types = []
         self.fvar_values = []
         self.fvar_names = []

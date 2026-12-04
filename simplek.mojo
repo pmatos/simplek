@@ -15,6 +15,7 @@ from std.sys import argv, exit
 from kernel.environment import Kernel
 from kernel.errors import is_rejection, is_unsupported, without_tag
 from kernel.export import read_export
+from kernel.literals import nat_max_size
 from kernel.replay import replay
 
 comptime ACCEPT = 0
@@ -35,6 +36,7 @@ def main():
         print("cannot read", args[1], ":", e)
         exit(ERROR)
     var k = Kernel()
+    k.nat_max_size = nat_max_size()
     try:
         var export = read_export(k, text)
         replay(k, export^)

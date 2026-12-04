@@ -59,13 +59,59 @@ struct Names(Movable):
     def prefix(self, id: Int) -> Int:
         return self.nodes[id].prefix
 
-    def append_after(mut self, id: Int, suffix: String) -> Int:
-        """Add `suffix` to the last component: `a.b` becomes `a.b_ih`."""
+    def append(mut self, a: Int, b: Int) -> Int:
+        """The components of `a` followed by those of `b`: `_nested` and
+        `List` give `_nested.List`."""
+        if b == ANONYMOUS:
+            return a
+        var node = self.nodes[b]
+        var prefix = self.append(a, node.prefix)
+        if node.is_number:
+            return self.number(prefix, node.component)
+        var component = self.strings[node.component]
+        return self.string(prefix, component)
+
+    def _is_string(self, id: Int, s: String) -> Bool:
         var node = self.nodes[id]
-        if id != ANONYMOUS and not node.is_number:
+        return (
+            id != ANONYMOUS
+            and not node.is_number
+            and self.strings[node.component] == s
+        )
+
+    def macro_scope_base(self, id: Int) -> Int:
+        """The name without its macro scopes.
+
+        Lean's macros make their names hygienic by adding scopes, so that
+        `x` becomes `x._@.Module._hyg.12`. The base is the part before the
+        last `_@`. A name without scopes is its own base."""
+        var n = id
+        while n != ANONYMOUS and self.nodes[n].is_number:
+            n = self.nodes[n].prefix
+        if not self._is_string(n, "_hyg"):
+            return id
+        while n != ANONYMOUS:
+            n = self.nodes[n].prefix
+            if self._is_string(n, "_@"):
+                return self.nodes[n].prefix
+        return id
+
+    def append_after(mut self, id: Int, suffix: String) -> Int:
+        """Add `suffix` to the last component, before any macro scopes:
+        `a.b` becomes `a.b_ih`."""
+        var base = self.macro_scope_base(id)
+        var node = self.nodes[base]
+        var new_base: Int
+        if base != ANONYMOUS and not node.is_number:
             var component = self.strings[node.component] + suffix
-            return self.string(node.prefix, component)
-        return self.string(id, suffix)
+            new_base = self.string(node.prefix, component)
+        else:
+            new_base = self.string(base, suffix)
+        return self.replace_prefix(id, base, new_base)
+
+    def append_index_after(mut self, id: Int, index: Int) -> Int:
+        """`a.b` becomes `a.b_3` for the index 3."""
+        return self.append_after(id, "_" + String(index))
 
     def is_prefix_of(self, p: Int, id: Int) -> Bool:
         """Whether `p` is `id` or one of its prefixes, as `Nat` is of `Nat.succ`."""

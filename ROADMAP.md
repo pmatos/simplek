@@ -6,7 +6,7 @@ v4.36.0's `leanchecker --from-export` on every export. Each milestone is one
 PR. A PR may not add a mismatch against the recorded verdicts in
 `tests/expected.tsv`.
 
-The runner, `scripts/run_arena.py`, reports one of five outcomes for each
+The runner, `scripts/run_arena.py`, reports one of seven outcomes for each
 test:
 
 | Outcome  | Meaning                                                          |
@@ -15,9 +15,14 @@ test:
 | mismatch | simplek accepted what Lean rejects, or the other way round       |
 | declined | the export uses a feature that simplek does not implement yet    |
 | timeout  | simplek did not finish in the time limit                         |
-| crash    | simplek stopped without a verdict, for example on a stack overflow |
+| memory   | simplek ran out of the memory that the runner allows             |
+| crash    | simplek stopped without a verdict for another reason             |
+| error    | simplek found a bug in itself                                    |
 
-A missing rule always declines. It never accepts or rejects.
+A missing rule always declines. It never accepts or rejects. A mismatch or
+an error fails the run. A timeout or running out of memory does not:
+simplek keeps no caches, so it may need more time or memory than the runner
+allows.
 
 ## Sources
 
@@ -41,7 +46,7 @@ The rules are transcribed from Lean v4.36.0:
 - [x] **M2: inductive types.** Mutual inductive types, generated constructors
   and recursors, iota reduction, K-like reduction, projections, structure
   eta, eta for unit-like types and quotients.
-- [ ] **M3: nested inductive types and literals.** Nested inductive types,
+- [x] **M3: nested inductive types and literals.** Nested inductive types,
   Nat and String literals, and the kernel's built-in Nat operations on big
   numbers.
 - [ ] **M4: complete.** No test is declined. Fix every remaining mismatch,
