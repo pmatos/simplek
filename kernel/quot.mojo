@@ -19,7 +19,7 @@ elements are equal, is an ordinary axiom in Lean's library.
 expected type. This module follows `src/kernel/quot.cpp`.
 """
 
-from kernel.errors import rejection
+from kernel.errors import internal_error, rejection
 from kernel.environment import (
     ConstantInfo,
     Kernel,
@@ -31,7 +31,6 @@ from kernel.environment import (
     QUOT_TYPE,
 )
 from kernel.name import ANONYMOUS
-from kernel.type_checker import unsupported
 
 
 def _arrow(mut k: Kernel, a: Int, b: Int) -> Int:
@@ -75,8 +74,9 @@ def _check_eq_type(mut k: Kernel) raises:
         )
     # Eq.refl.{u} : {α : Sort u} → (a : α) → Eq a a
     var refl = k.get(eq.ctors[0])
+    # `Eq.refl` was generated from `Eq`, so it has `Eq`'s one parameter.
     if len(refl.lparams) == 0:
-        unsupported("an 'Eq.refl' without universe parameters")
+        raise internal_error("'Eq.refl' has no universe parameters")
     var v = k.levels.param(refl.lparams[0])
     var beta = k.mk_local_decl(k.names.parse("α"), k.exprs.sort(v, k.levels))
     var a = k.mk_local_decl(k.names.parse("a"), beta)

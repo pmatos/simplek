@@ -28,9 +28,10 @@ chapters:
 | `kernel/replay.mojo`    | Checking an export in dependency order                      |
 | `kernel/errors.mojo`    | How a failure becomes a rejection, a decline or a bug       |
 
-[ROADMAP.md](ROADMAP.md) lists what is done and what is missing. Until it
-is complete, simplek declines an export that needs a missing feature. It
-never guesses.
+[ROADMAP.md](ROADMAP.md) lists what is done and what is missing. When
+simplek meets something that it does not handle, it declines the export
+instead of guessing. One case is left: a number in the export too large
+for a machine word.
 
 ## Running it
 

@@ -4,7 +4,7 @@
 then asks for object fields, numbers, strings and arrays by node ID.
 """
 
-from kernel.errors import rejection
+from kernel.errors import rejection, unsupported
 
 comptime J_NULL = 0
 comptime J_BOOL = 1
@@ -75,7 +75,7 @@ struct Json(Movable):
             raise rejection(what + " invalid")
         var digits = self.texts[node]
         if digits.byte_length() > 18:
-            raise Error("unsupported: number too large: " + digits)
+            raise unsupported("number too large: " + digits)
         return self.numbers[node]
 
     def string(self, node: Int, what: String) raises -> String:

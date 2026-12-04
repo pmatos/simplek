@@ -71,10 +71,6 @@ comptime DEF_EQUAL = 2
 comptime DEF_DIFF = 3
 
 
-def unsupported(what: String) raises:
-    raise Error("unsupported: " + what)
-
-
 def _lbool(b: Bool) -> Int:
     return L_TRUE if b else L_FALSE
 
