@@ -20,7 +20,10 @@ chapters:
 | `kernel/type_checker.mojo` | Type inference, reduction and definitional equality      |
 | `kernel/add_decl.mojo`  | Checking a declaration before it joins the environment      |
 | `kernel/inductive.mojo` | Inductive types, positivity, and generated recursors        |
+| `kernel/nested.mojo`    | Nested inductive types, such as a tree of lists of trees    |
 | `kernel/quot.mojo`      | The built-in quotient types                                 |
+| `kernel/nat.mojo`       | Arithmetic on natural numbers of any size                   |
+| `kernel/literals.mojo`  | `Nat` and `String` literals, and the built-in `Nat` operations |
 | `kernel/json.mojo`, `kernel/export.mojo` | Reading Lean's NDJSON export format    |
 | `kernel/replay.mojo`    | Checking an export in dependency order                      |
 | `kernel/errors.mojo`    | How a failure becomes a rejection, a decline or a bug       |
@@ -47,6 +50,12 @@ The expected verdicts in `tests/expected.tsv` come from Lean v4.36.0's
 simplek walks terms recursively, so a deeply nested term can overflow the
 default stack. Run `ulimit -s unlimited` first if that happens. The arena
 runner raises the limit itself.
+
+simplek keeps none of Lean's caches, so it repeats work that Lean
+remembers. It needs more time and memory than Lean, and some tests time
+out. A timeout is not a failure; a wrong verdict is. The runner gives each
+test at most 4 GB of memory (`--memory`) and runs as many tests at once as
+the processors and memory allow (`--jobs`).
 
 ## License
 

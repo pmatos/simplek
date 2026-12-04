@@ -23,9 +23,8 @@ per constructor, say how it reduces, for example
 `Nat.rec z s (Nat.succ n) ⟶ s n (Nat.rec z s n)`.
 
 A declaration is nested when a constructor uses the new type inside another
-inductive type, as in `| node : List Tree → Tree`. Lean handles this by
-translating to a mutual declaration and back. simplek does not do that yet,
-and declines such declarations.
+inductive type, as in `| node : List Tree → Tree`. `kernel.nested`
+translates it to a mutual declaration before these checks, and back after.
 
 This module follows `src/kernel/inductive.cpp`.
 """
@@ -33,6 +32,7 @@ This module follows `src/kernel/inductive.cpp`.
 from kernel.errors import rejection
 from kernel.environment import (
     ConstantInfo,
+    IndType,
     Kernel,
     RecRule,
     CTOR,
@@ -43,23 +43,15 @@ from kernel.environment import (
 from kernel.expr import APP, BVAR, CONST, LAM, LET, MDATA, NO_EXPR, PI, PROJ
 from kernel.level import PARAM
 from kernel.name import ANONYMOUS
+from kernel.nested import elim_nested, restore_nested_decl
 from kernel.type_checker import (
+    check,
     ensure_sort,
     infer,
     is_def_eq,
     unsupported,
     whnf,
 )
-
-
-@fieldwise_init
-struct IndType(Copyable, Movable):
-    """One type of an inductive declaration, as the export gives it."""
-
-    var name: Int
-    var type: Int
-    var ctor_names: List[Int]
-    var ctor_types: List[Int]
 
 
 struct RecInfo(Copyable, Movable):
@@ -153,15 +145,6 @@ def _local_for(mut k: Kernel, pi: Int) -> Int:
     return k.mk_local_decl(n.a, _strip_annotations(k, n.b))
 
 
-def _check(mut k: Kernel, e: Int, lparams: List[Int]) raises -> Int:
-    """Type check `e`, allowing only the universe parameters `lparams`."""
-    k.lparams = lparams.copy()
-    k.check_lparams = True
-    var t = infer(k, e, False)
-    k.check_lparams = False
-    return t
-
-
 def _ensure_type(mut k: Kernel, e: Int) raises -> Int:
     """The sort of the type `e`, such as `Prop` or `Type`."""
     return ensure_sort(k, infer(k, e, True), e)
@@ -171,7 +154,7 @@ def _is_pi(k: Kernel, e: Int) -> Bool:
     return k.exprs.kind(e) == PI
 
 
-# --- Before the declaration: uniform parameters and nesting --------------
+# --- Before the declaration: uniform parameters ---------------------------
 
 
 def _check_uniform(
@@ -226,60 +209,6 @@ def _check_uniform(
         _check_uniform(k, n.c, offset, ind_names, nparams, lvls)
 
 
-def _get_params(mut k: Kernel, type: Int, nparams: Int) raises -> Int:
-    var t = type
-    for _ in range(nparams):
-        if not _is_pi(k, t):
-            raise rejection(
-                "invalid inductive datatype declaration, incorrect number of"
-                " parameters"
-            )
-        var n = k.exprs.node(t)
-        t = k.exprs.instantiate1(n.c, k.mk_local_decl(n.a, n.b))
-    return t
-
-
-def _find_nested(k: Kernel, e: Int, ind_names: List[Int]) raises:
-    # A nested occurrence is an existing inductive type `I Ds is` whose
-    # parameters `Ds` mention a type being declared.
-    var n = k.exprs.node(e)
-    if n.kind == APP:
-        var f = k.exprs.app_fn(e)
-        if k.exprs.kind(f) == CONST:
-            var info = k.find(k.exprs.node(f).a)
-            if info and info.value().kind == INDUCT:
-                var args = k.exprs.app_args(e)
-                var nparams = info.value().num_params
-                if nparams <= len(args):
-                    var nested = False
-                    var loose = False
-                    for i in range(nparams):
-                        loose = loose or k.exprs.has_loose_bvars(args[i])
-                        nested = nested or k.exprs.mentions(args[i], ind_names)
-                    if nested:
-                        if loose:
-                            raise rejection(
-                                "invalid nested inductive datatype '"
-                                + k.names.to_string(k.exprs.node(f).a)
-                                + "', nested inductive datatypes parameters"
-                                " cannot contain local variables."
-                            )
-                        unsupported("nested inductive types")
-        _find_nested(k, n.a, ind_names)
-        _find_nested(k, n.b, ind_names)
-    elif n.kind == LAM or n.kind == PI:
-        _find_nested(k, n.b, ind_names)
-        _find_nested(k, n.c, ind_names)
-    elif n.kind == LET:
-        _find_nested(k, n.b, ind_names)
-        _find_nested(k, n.c, ind_names)
-        _find_nested(k, n.d, ind_names)
-    elif n.kind == MDATA:
-        _find_nested(k, n.a, ind_names)
-    elif n.kind == PROJ:
-        _find_nested(k, n.c, ind_names)
-
-
 # --- The declaration itself -----------------------------------------------
 
 
@@ -304,12 +233,19 @@ struct Inductive(Movable):
     var elim_level: Int
     var k_target: Bool
     var rec_infos: List[RecInfo]
+    # How many auxiliary types `kernel.nested` added.
+    var nnested: Int
 
     def __init__(
-        out self, var lparams: List[Int], nparams: Int, var types: List[IndType]
+        out self,
+        var lparams: List[Int],
+        nparams: Int,
+        var types: List[IndType],
+        nnested: Int,
     ):
         self.lparams = lparams^
         self.nparams = nparams
+        self.nnested = nnested
         self.ind_names = []
         for t in types:
             self.ind_names.append(t.name)
@@ -345,7 +281,7 @@ struct Inductive(Movable):
             _check_name(k, name)
             _check_name(k, rec_name(k, name))
             _check_no_fvar(k, name, type)
-            _ = _check(k, type, self.lparams)
+            _ = check(k, type, self.lparams)
             self.nindices.append(0)
             var i = 0
             type = whnf(k, type)
@@ -427,7 +363,7 @@ struct Inductive(Movable):
             info.num_indices = self.nindices[idx]
             info.all = self.ind_names.copy()
             info.ctors = t.ctor_names.copy()
-            info.num_nested = 0
+            info.num_nested = self.nnested
             info.is_rec = rec
             info.is_reflexive = reflexive
             k.constants[t.name] = info^
@@ -518,7 +454,7 @@ struct Inductive(Movable):
                 var t = ctor_types[c]
                 _check_name(k, n)
                 _check_no_fvar(k, n, t)
-                _ = _check(k, t, self.lparams)
+                _ = check(k, t, self.lparams)
                 var i = 0
                 while _is_pi(k, t):
                     var domain = k.exprs.binding_domain(t)
@@ -869,7 +805,7 @@ struct Inductive(Movable):
         for d_idx in range(len(self.types)):
             var name = rec_name(k, self.types[d_idx].name)
             var info = k.get(name)
-            _ = _check(k, info.type, self.rec_lparams(k))
+            _ = check(k, info.type, self.rec_lparams(k))
             var rec_pre = k.exprs.const(name, self.rec_levels(k), k.levels)
             rec_pre = k.exprs.mk_app(rec_pre, self.params)
             rec_pre = k.exprs.mk_app(rec_pre, cs)
@@ -930,16 +866,9 @@ def add_inductive(
         for ctor_type in t.ctor_types:
             _check_uniform(k, ctor_type, 0, ind_names, nparams, lvls)
 
-    if len(types) == 0:
-        raise rejection(
-            "invalid empty (mutual) inductive datatype declaration, it must"
-            " contain at least one inductive type."
-        )
-    _ = _get_params(k, types[0].type, nparams)
-    for t in types:
-        for ctor_type in t.ctor_types:
-            var rest = _get_params(k, ctor_type, nparams)
-            _find_nested(k, rest, ind_names)
+    var ntypes = len(types)
+    var nst = elim_nested(k, nparams, lparams, types^)
+    var nnested = len(nst.aux_names)
 
     for i in range(len(lparams)):
         for j in range(i + 1, len(lparams)):
@@ -950,7 +879,7 @@ def add_inductive(
                     + k.names.to_string(lparams[i])
                     + "'"
                 )
-    var d = Inductive(lparams^, nparams, types^)
+    var d = Inductive(lparams.copy(), nparams, nst.types.copy(), nnested)
     d.check_inductive_types(k)
     d.declare_inductive_types(k)
     d.check_constructors(k)
@@ -960,3 +889,5 @@ def add_inductive(
     d.mk_rec_infos(k)
     d.declare_recursors(k)
     d.check_recursors(k)
+    if nnested > 0:
+        restore_nested_decl(k, nst, lparams, ntypes)

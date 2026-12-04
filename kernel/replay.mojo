@@ -26,6 +26,7 @@ from kernel.errors import is_rejection, rejection, without_tag
 from kernel.add_decl import add_decl
 from kernel.environment import (
     ConstantInfo,
+    IndType,
     Kernel,
     AXIOM,
     CTOR,
@@ -38,7 +39,7 @@ from kernel.environment import (
 )
 from kernel.export import Export
 from kernel.expr import APP, CONST, LAM, LET, MDATA, NO_EXPR, PI, PROJ
-from kernel.inductive import IndType, add_inductive
+from kernel.inductive import add_inductive
 from kernel.quot import add_quot
 from kernel.type_checker import unsupported
 
