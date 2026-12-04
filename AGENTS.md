@@ -1,0 +1,44 @@
+# simplek
+
+simplek is an educational Lean 4 kernel written in Mojo, for programmers who
+have never met a proof checker. The companion article is
+`a-lean-kernel-for-the-working-programmer.html`.
+
+## Goals
+
+- **Complete.** Given unlimited time, simplek gives the same verdict as the
+  official Lean v4.36.0 checker, `leanchecker --from-export FILE`, on every
+  export. A missing rule must make simplek decline a declaration, never
+  accept or reject it.
+- **Simple.** Readability beats speed. Transcribe Lean's rules directly. Do
+  not add caches, clever data structures or other optimisations.
+- **Educational.** Each module reads as one chapter. Comment the rules, and
+  say why each one exists.
+
+## Every change goes through a PR
+
+A ruleset on `main` ([`.github/rulesets/main.json`](.github/rulesets/main.json))
+blocks direct pushes, force pushes and deletion for everyone. Every commit
+reaches `main` as the squash merge of a PR whose required checks,
+`pre-commit` and `PR title`, are green.
+
+1. Branch from an up-to-date `main`. Never commit on `main`.
+2. Write commit messages as Conventional Commits. The `commit-msg` hook
+   checks them.
+3. Open a PR whose title is a Conventional Commit header. Squash merging
+   makes the title the commit message on `main`.
+4. If the PR is behind `main`, merge `main` into it and wait for its checks.
+5. Merge by squash once CI is green. Never merge red.
+
+Format: `type(scope)!: summary`. Types: `feat`, `fix`, `perf`, `refactor`,
+`docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`. Write the summary
+in the imperative mood, in lower case, with no full stop, in under 72
+characters.
+
+## Hooks
+
+- Install the hooks once per clone: `pre-commit install -t pre-commit -t commit-msg`.
+- Never bypass checks: no `--no-verify`, no `SKIP=`, no overridden
+  `core.hooksPath`.
+- Before pushing, run `pre-commit run --all-files`.
+- Every check lives in `.pre-commit-config.yaml`. CI runs the same hooks.
