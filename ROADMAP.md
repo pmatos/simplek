@@ -57,11 +57,18 @@ The rules are transcribed from Lean v4.36.0:
 
 These arena tests need more than 60 seconds or more than 4 GB, so they end
 without a verdict. All of them are in `perf/`, and they exist to test how
-fast a kernel is. Lean passes them because it remembers what it has already
-computed: it caches the results of `whnf`, of type inference and of failed
-equality checks. simplek has no caches, so it repeats that work, and the
-repeats can grow exponentially. Every repeat also builds new terms, and
-simplek never frees a term, so memory grows with the work done.
+fast a kernel is. Lean remembers what it has already computed: it caches
+the results of `whnf`, of type inference and of failed equality checks.
+simplek has no caches, so it may repeat that work many times. Every repeat
+builds new terms, and simplek never frees a term, so memory grows with the
+work done.
+
+One test was traced by hand. `discarded-argument` compares
+`dropArg (count 200)` with `dropArg (count 201)`. Both kernels first try
+the arguments, and `count 200 = count 201` fails only after a long search.
+That search tries the arguments again at every step. Lean records each
+failure and never retries it. simplek retries it every time. The other tests
+are expected to fail for similar reasons, but they have not been traced.
 
 | Test | Lean | Verdict seen without limits |
 | ---- | ---- | --------------------------- |
