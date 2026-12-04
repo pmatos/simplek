@@ -7,14 +7,16 @@ build simplek with scripts/build.sh, then run:
 
     scripts/run_arena.py [--timeout SECONDS] [--tests DIR] [PATTERN]
 
-Each test gets one outcome: match, mismatch, declined, timeout or crash.
+Each test gets one outcome: match, mismatch, declined, timeout, crash or
+error. An error is a bug that simplek caught in itself (exit code 3).
 A test listed in tests/expected.tsv but absent from the test directory is
 counted as missing, and a test file with no recorded verdict as unlisted.
-The script exits with 1 if any test is a mismatch.
+The script exits with 1 if any test is a mismatch or an error.
 """
 
 import argparse
 import pathlib
+import resource
 import subprocess
 import sys
 import time
@@ -32,12 +34,20 @@ def load_expected():
     return expected
 
 
+def raise_stack_limit():
+    # simplek walks terms recursively, and some tests nest terms deeply.
+    # Give it as much stack as the system allows.
+    _, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    resource.setrlimit(resource.RLIMIT_STACK, (hard, hard))
+
+
 def run_one(binary, path, timeout):
     start = time.monotonic()
     try:
         proc = subprocess.run(
             [str(binary), str(path)],
             check=False,
+            preexec_fn=raise_stack_limit,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -67,6 +77,7 @@ def main():
         "declined": 0,
         "timeout": 0,
         "crash": 0,
+        "error": 0,
         "missing": 0,
         "unlisted": 0,
     }
@@ -88,7 +99,7 @@ def main():
         if verdict == "decline":
             outcome = "declined"
         elif verdict in ("timeout", "crash", "error"):
-            outcome = "crash" if verdict == "error" else verdict
+            outcome = verdict
         elif verdict == expected[rel]:
             outcome = "match"
         else:
@@ -102,7 +113,7 @@ def main():
         print(line)
     print()
     print("  ".join(f"{name}: {count}" for name, count in counts.items()))
-    sys.exit(1 if counts["mismatch"] else 0)
+    sys.exit(1 if counts["mismatch"] or counts["error"] else 0)
 
 
 if __name__ == "__main__":

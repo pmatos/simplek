@@ -13,6 +13,7 @@ repos:
         language: unsupported_script
         stages: [pre-commit]
         pass_filenames: false
+        verbose: true
         files: ^(kernel/|simplek\.mojo$|scripts/(build\.sh|check_arena\.sh|fetch_tests\.sh|run_arena\.py)$|tests/expected\.tsv$|pyproject\.toml$|uv\.lock$)
       # The article quotes the output of the teaching kernel.
       - id: intro

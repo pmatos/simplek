@@ -38,7 +38,7 @@ def _begin(mut k: Kernel, info: ConstantInfo):
 def check_constant_val(mut k: Kernel, info: ConstantInfo) raises:
     if info.name in k.constants:
         raise rejection(
-            "already declared: '" + k.names.to_string(info.name) + "'"
+            "constant has already been declared '" + k.names.to_string(info.name) + "'"
         )
     for i in range(len(info.lparams)):
         for j in range(i + 1, len(info.lparams)):
@@ -81,9 +81,9 @@ def add_decl(mut k: Kernel, info: ConstantInfo) raises:
     if info.kind == THM:
         if not is_prop(k, info.type):
             raise rejection(
-                "theorem type is not Prop: '"
+                "type of theorem '"
                 + k.names.to_string(info.name)
-                + "'"
+                + "' is not a proposition"
             )
     if info.kind == DEFN or info.kind == THM or info.kind == OPAQUE:
         _check_value(k, info)

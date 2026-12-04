@@ -480,6 +480,27 @@ struct Exprs(Movable):
 
     # --- Equality --------------------------------------------------------
 
+    def mentions(self, e: Int, consts: List[Int]) -> Bool:
+        """Whether `e` contains a constant whose name is in `consts`."""
+        var n = self.nodes[e]
+        if n.kind == CONST:
+            return n.a in consts
+        if n.kind == APP:
+            return self.mentions(n.a, consts) or self.mentions(n.b, consts)
+        if n.kind == LAM or n.kind == PI:
+            return self.mentions(n.b, consts) or self.mentions(n.c, consts)
+        if n.kind == LET:
+            return (
+                self.mentions(n.b, consts)
+                or self.mentions(n.c, consts)
+                or self.mentions(n.d, consts)
+            )
+        if n.kind == MDATA:
+            return self.mentions(n.a, consts)
+        if n.kind == PROJ:
+            return self.mentions(n.c, consts)
+        return False
+
     def equal(self, a: Int, b: Int) -> Bool:
         """Structural equality. Binder names and binder information do not
         count, and neither does metadata, which the export drops."""

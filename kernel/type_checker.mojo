@@ -159,9 +159,9 @@ def infer(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
         )
     var n = k.exprs.node(e)
     if n.kind == NAT_LIT:
-        unsupported("Nat literals")
+        return k.exprs.const(k.builtins.nat, [], k.levels)
     if n.kind == STR_LIT:
-        unsupported("String literals")
+        return k.exprs.const(k.builtins.string, [], k.levels)
     if n.kind == MDATA:
         return infer(k, n.a, infer_only)
     if n.kind == PROJ:
@@ -327,7 +327,7 @@ def infer_let(mut k: Kernel, e: Int, infer_only: Bool) raises -> Int:
             var value_type = infer(k, value, infer_only)
             if not is_def_eq(k, value_type, type):
                 raise rejection(
-                    "let value type mismatch for '"
+                    "let-declaration type mismatch '"
                     + k.names.to_string(n.a)
                     + "'"
                 )
@@ -406,18 +406,224 @@ def is_prop(mut k: Kernel, e: Int) raises -> Bool:
 # --- Reduction -------------------------------------------------------------
 
 
+def quot_reduce_rec(mut k: Kernel, e: Int) raises -> Int:
+    """`Quot.lift f h (Quot.mk r a) ⟶ f a`, and likewise for `Quot.ind`."""
+    var f = k.exprs.app_fn(e)
+    if k.exprs.kind(f) != CONST:
+        return NO_EXPR
+    var name = k.exprs.node(f).a
+    var mk_pos: Int
+    if name == k.builtins.quot_lift:
+        mk_pos = 5
+    elif name == k.builtins.quot_ind:
+        mk_pos = 4
+    else:
+        return NO_EXPR
+    var args = k.exprs.app_args(e)
+    if len(args) <= mk_pos:
+        return NO_EXPR
+    var mk = whnf(k, args[mk_pos])
+    var mk_fn = k.exprs.app_fn(mk)
+    if not is_const_named(k, mk_fn, k.builtins.quot_mk) or k.exprs.num_args(mk) != 3:
+        return NO_EXPR
+    var r = k.exprs.app(args[3], k.exprs.node(mk).b)
+    return k.exprs.mk_app(r, args, mk_pos + 1)
+
+
+def major_induct(k: Kernel, rec: ConstantInfo) -> Int:
+    """The inductive type of a recursor's major premise."""
+    var t = rec.type
+    for _ in range(major_idx(rec)):
+        t = k.exprs.binding_body(t)
+    var f = k.exprs.app_fn(k.exprs.binding_domain(t))
+    return k.exprs.node(f).a
+
+
+def major_idx(rec: ConstantInfo) -> Int:
+    return rec.num_params + rec.num_motives + rec.num_minors + rec.num_indices
+
+
+def _rec_whnf(mut k: Kernel, e: Int, cheap_rec: Bool, cheap_proj: Bool) raises -> Int:
+    if cheap_rec:
+        return whnf_core(k, e, cheap_rec, cheap_proj)
+    return whnf(k, e)
+
+
+def first_ctor(k: Kernel, induct: Int) -> Optional[ConstantInfo]:
+    var info = k.find(induct)
+    if not info or info.value().kind != INDUCT or len(info.value().ctors) == 0:
+        return None
+    return k.find(info.value().ctors[0])
+
+
+def mk_nullary_ctor(mut k: Kernel, type: Int, nparams: Int) -> Int:
+    """For `type = I ps is`, the term `c ps`, where `c` is the first
+    constructor of `I`."""
+    var d = k.exprs.app_fn(type)
+    if k.exprs.kind(d) != CONST:
+        return NO_EXPR
+    var ctor = first_ctor(k, k.exprs.node(d).a)
+    if not ctor:
+        return NO_EXPR
+    var args = k.exprs.app_args(type)
+    var c = k.exprs.const(ctor.value().name, k.exprs.levels_of(d), k.levels)
+    return k.exprs.mk_app(c, sublist(args, 0, min(nparams, len(args))))
+
+
+def to_ctor_when_k(
+    mut k: Kernel, rec: ConstantInfo, e: Int, cheap_rec: Bool, cheap_proj: Bool
+) raises -> Int:
+    """The K rule. A proof `h : Eq a a` is not syntactically `Eq.refl a`,
+    but it may be replaced by `Eq.refl a`, since all proofs of a
+    proposition are equal. This lets `Eq.rec` reduce on any such proof."""
+    var app_type = _rec_whnf(k, infer(k, e, True), cheap_rec, cheap_proj)
+    var i = k.exprs.app_fn(app_type)
+    if k.exprs.kind(i) != CONST or k.exprs.node(i).a != major_induct(k, rec):
+        return e
+    var new_ctor_app = mk_nullary_ctor(k, app_type, rec.num_params)
+    if new_ctor_app == NO_EXPR:
+        return e
+    var new_type = infer(k, new_ctor_app, True)
+    if not is_def_eq(k, app_type, new_type):
+        return e
+    return new_ctor_app
+
+
+def is_constructor_app(k: Kernel, e: Int) -> Bool:
+    var f = k.exprs.app_fn(e)
+    if k.exprs.kind(f) != CONST:
+        return False
+    var info = k.find(k.exprs.node(f).a)
+    return Bool(info) and info.value().kind == CTOR
+
+
+def expand_eta_struct(mut k: Kernel, e_type: Int, e: Int) -> Int:
+    """Structure eta: `e` equals `S.mk e.1 … e.n`."""
+    var i = k.exprs.app_fn(e_type)
+    if k.exprs.kind(i) != CONST:
+        return e
+    var ctor = first_ctor(k, k.exprs.node(i).a)
+    if not ctor:
+        return e
+    ref c = ctor.value()
+    var args = k.exprs.app_args(e_type)
+    var result = k.exprs.mk_app(
+        k.exprs.const(c.name, k.exprs.levels_of(i), k.levels),
+        sublist(args, 0, min(c.num_params, len(args))),
+    )
+    for j in range(c.num_fields):
+        result = k.exprs.app(result, k.exprs.proj(k.exprs.node(i).a, j, e))
+    return result
+
+
+def to_ctor_when_structure(
+    mut k: Kernel, induct: Int, e: Int, cheap_rec: Bool, cheap_proj: Bool
+) raises -> Int:
+    """If `e` has a structure type but is not a constructor application,
+    expand it to `S.mk e.1 … e.n`, so that a recursor can reduce on it."""
+    if not is_non_rec_structure(k, induct) or is_constructor_app(k, e):
+        return e
+    var e_type = _rec_whnf(k, infer(k, e, True), cheap_rec, cheap_proj)
+    if not is_const_named(k, k.exprs.app_fn(e_type), induct):
+        return e
+    if is_prop(k, e_type):
+        return e
+    return expand_eta_struct(k, e_type, e)
+
+
+def nat_lit_to_constructor(mut k: Kernel, e: Int) -> Int:
+    """`0` becomes `Nat.zero`, and `n+1` becomes `Nat.succ n`."""
+    var digits = k.exprs.literal_value(e)
+    if digits == "0":
+        return k.exprs.const(k.builtins.nat_zero, [], k.levels)
+    var succ = k.exprs.const(k.builtins.nat_succ, [], k.levels)
+    return k.exprs.app(succ, k.exprs.literal(NAT_LIT, decimal_pred(digits)))
+
+
+def decimal_pred(digits: String) -> String:
+    """Subtract one from a positive number written in decimal."""
+    var bytes = List[UInt8](digits.as_bytes())
+    var i = len(bytes) - 1
+    while bytes[i] == UInt8(ord("0")):
+        bytes[i] = UInt8(ord("9"))
+        i -= 1
+    bytes[i] -= 1
+    var start = 0
+    while start < len(bytes) - 1 and bytes[start] == UInt8(ord("0")):
+        start += 1
+    var out = List[UInt8]()
+    for j in range(start, len(bytes)):
+        out.append(bytes[j])
+    return String(unsafe_from_utf8=out)
+
+
+def inductive_reduce_rec(
+    mut k: Kernel, e: Int, cheap_rec: Bool, cheap_proj: Bool
+) raises -> Int:
+    """Iota reduction: a recursor applied to a constructor reduces by the
+    constructor's computation rule."""
+    var rec_fn = k.exprs.app_fn(e)
+    if k.exprs.kind(rec_fn) != CONST:
+        return NO_EXPR
+    var found = k.find(k.exprs.node(rec_fn).a)
+    if not found or found.value().kind != REC:
+        return NO_EXPR
+    var rec = found.value().copy()
+    var rec_args = k.exprs.app_args(e)
+    var midx = major_idx(rec)
+    if midx >= len(rec_args):
+        return NO_EXPR
+    var major = rec_args[midx]
+    if rec.k:
+        major = to_ctor_when_k(k, rec, major, cheap_rec, cheap_proj)
+    major = _rec_whnf(k, major, cheap_rec, cheap_proj)
+    if k.exprs.kind(major) == NAT_LIT:
+        major = nat_lit_to_constructor(k, major)
+    elif k.exprs.kind(major) == STR_LIT:
+        unsupported("recursion on String literals")
+    else:
+        major = to_ctor_when_structure(
+            k, major_induct(k, rec), major, cheap_rec, cheap_proj
+        )
+    var major_fn = k.exprs.app_fn(major)
+    if k.exprs.kind(major_fn) != CONST:
+        return NO_EXPR
+    var rule_idx = -1
+    for i in range(len(rec.rules)):
+        if rec.rules[i].ctor == k.exprs.node(major_fn).a:
+            rule_idx = i
+            break
+    if rule_idx == -1:
+        return NO_EXPR
+    ref rule = rec.rules[rule_idx]
+    var major_args = k.exprs.app_args(major)
+    if rule.num_fields > len(major_args):
+        return NO_EXPR
+    var us = k.exprs.levels_of(rec_fn)
+    if len(us) != len(rec.lparams):
+        return NO_EXPR
+    var rhs = k.exprs.instantiate_lparams(rule.rhs, rec.lparams, us, k.levels)
+    # Apply the parameters, motives and minor premises.
+    rhs = k.exprs.mk_app(
+        rhs, sublist(rec_args, 0, rec.num_params + rec.num_motives + rec.num_minors)
+    )
+    # Apply the constructor's fields. A constructor of a nested inductive
+    # type may have a different number of parameters than the recursor.
+    var nparams = len(major_args) - rule.num_fields
+    rhs = k.exprs.mk_app(rhs, sublist(major_args, nparams, len(major_args)))
+    # Apply any arguments after the major premise.
+    return k.exprs.mk_app(rhs, rec_args, midx + 1)
+
+
 def reduce_recursor(
     mut k: Kernel, e: Int, cheap_rec: Bool, cheap_proj: Bool
 ) raises -> Int:
     """Apply a recursor or quotient computation rule to `e`, if one fits."""
-    var head = k.exprs.app_fn(e)
-    if k.exprs.kind(head) == CONST:
-        var found = k.find(k.exprs.node(head).a)
-        if found and found.value().kind != DEFN:
-            var kind = found.value().kind
-            if kind == QUOT or kind == REC:
-                unsupported("recursor and quotient reduction")
-    return NO_EXPR
+    if k.quot_initialized:
+        var r = quot_reduce_rec(k, e)
+        if r != NO_EXPR:
+            return r
+    return inductive_reduce_rec(k, e, cheap_rec, cheap_proj)
 
 
 def reduce_proj_core(mut k: Kernel, c: Int, struct_name: Int, idx: Int) raises -> Int:
