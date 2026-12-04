@@ -40,8 +40,8 @@ from kernel.environment import (
 from kernel.export import Export
 from kernel.expr import APP, CONST, LAM, LET, MDATA, NO_EXPR, PI, PROJ
 from kernel.inductive import add_inductive
+from kernel.name import ANONYMOUS
 from kernel.quot import add_quot
-from kernel.type_checker import unsupported
 
 
 struct Replay(Movable):
@@ -128,11 +128,23 @@ def _is_todo(mut r: Replay, name: Int) -> Bool:
     return False
 
 
-def _lookup(r: Replay, name: Int) raises -> ConstantInfo:
-    # Lean looks these names up with `[n]!`, which panics when the name is
-    # missing. A panic is not a verdict, so simplek declines.
+def _default_constant(mut k: Kernel) -> ConstantInfo:
+    """The value that Lean uses when a lookup fails.
+
+    Lean looks up the members of an inductive declaration with `[n]!`. When
+    `n` is missing, `[n]!` does not stop the checker: it prints a PANIC and
+    returns a default value, and the checker carries on. The default is an
+    axiom with no name whose type is the constant `_inhabitedExprDummy`.
+    Checking that type later fails, because no such constant exists. simplek
+    builds the same value, so that it reaches the same verdict.
+    """
+    var dummy = k.names.parse("_inhabitedExprDummy")
+    return ConstantInfo(AXIOM, ANONYMOUS, [], k.exprs.const(dummy, [], k.levels))
+
+
+def _lookup(mut k: Kernel, r: Replay, name: Int) raises -> ConstantInfo:
     if name not in r.export.constants:
-        unsupported("an inductive declaration that names a missing constant")
+        return _default_constant(k)
     return r.export.constants[name].copy()
 
 
@@ -140,25 +152,28 @@ def _replay_inductive(mut k: Kernel, mut r: Replay, info: ConstantInfo) raises:
     """Add the whole mutual declaration that `info` belongs to."""
     var all = List[ConstantInfo]()
     for n in info.all:
-        all.append(_lookup(r, n))
+        all.append(_lookup(k, r, n))
     for o in all:
         _ = r.remaining.pop(o.name, False)
         _ = r.pending.pop(o.name, False)
     var types = List[IndType]()
+    var ctors = List[ConstantInfo]()
     for ci in all:
-        if ci.kind != INDUCT:
-            unsupported("an inductive declaration that lists a non-inductive")
         var t = IndType(ci.name, ci.type, [], [])
-        for n in ci.ctors:
-            var ctor = _lookup(r, n)
-            t.ctor_names.append(ctor.name)
-            t.ctor_types.append(ctor.type)
+        # Lean reads the constructors with `inductiveVal!`, which also
+        # panics and returns a default, with no constructors, when `ci` is
+        # not an inductive type.
+        if ci.kind == INDUCT:
+            for n in ci.ctors:
+                var ctor = _lookup(k, r, n)
+                t.ctor_names.append(ctor.name)
+                t.ctor_types.append(ctor.type)
+                ctors.append(ctor^)
         types.append(t^)
     # Make sure that everything the constructors mention is in place.
-    for t in types:
-        for n in t.ctor_names:
-            for used in used_constants(k, r.export.constants[n]):
-                replay_constant(k, r, used)
+    for ctor in ctors:
+        for used in used_constants(k, ctor):
+            replay_constant(k, r, used)
     add_inductive(k, info.lparams.copy(), info.num_params, types^)
 
 

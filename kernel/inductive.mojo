@@ -29,7 +29,7 @@ translates it to a mutual declaration before these checks, and back after.
 This module follows `src/kernel/inductive.cpp`.
 """
 
-from kernel.errors import rejection
+from kernel.errors import internal_error, rejection
 from kernel.environment import (
     ConstantInfo,
     IndType,
@@ -49,7 +49,6 @@ from kernel.type_checker import (
     ensure_sort,
     infer,
     is_def_eq,
-    unsupported,
     whnf,
 )
 
@@ -590,8 +589,9 @@ struct Inductive(Movable):
 
     def get_i_indices(self, k: Kernel, t: Int, mut indices: List[Int]) raises -> Int:
         var r = self.is_valid_ind_app(k, t)
+        # The constructor checks have already made sure of this.
         if r == -1:
-            unsupported("an inductive type that Lean does not expect")
+            raise internal_error("not an application of the inductive types")
         var args = k.exprs.app_args(t)
         for i in range(self.nparams, len(args)):
             indices.append(args[i])

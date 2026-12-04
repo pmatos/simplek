@@ -10,9 +10,10 @@ build simplek with scripts/build.sh, then run:
 
 Each test gets one outcome: match, mismatch, declined, timeout, memory,
 crash or error. An error is a bug that simplek caught in itself (exit code
-3). simplek keeps no caches, so some tests need more time than `--timeout`
-seconds or more memory than `--memory` gigabytes. Such a test stops without
-a verdict, as a timeout or as memory. Neither is a failure.
+3), and a crash is one that it did not catch. simplek keeps no caches, so
+some tests need more time than `--timeout` seconds or more memory than
+`--memory` gigabytes. Such a test stops without a verdict, as a timeout or
+as memory. Neither is a failure. A mismatch, a crash or an error is.
 A test listed in tests/expected.tsv but absent from the test directory is
 counted as missing, and a test file with no recorded verdict as unlisted.
 The script exits with 1 if any test is a mismatch or an error.
@@ -75,7 +76,8 @@ def run_one(binary, path, timeout, memory_bytes):
     message = output.strip().splitlines()
     detail = message[0] if message else ""
     verdict = VERDICTS.get(proc.returncode, "crash")
-    if verdict == "crash" and "alloc failed" in output:
+    out_of_memory = ("alloc failed", "pthread_create failed")
+    if verdict == "crash" and any(m in output for m in out_of_memory):
         verdict = "memory"
     return verdict, elapsed, detail
 
@@ -145,7 +147,7 @@ def main():
         print(line)
     print()
     print("  ".join(f"{name}: {count}" for name, count in counts.items()))
-    sys.exit(1 if counts["mismatch"] or counts["error"] else 0)
+    sys.exit(1 if counts["mismatch"] or counts["crash"] or counts["error"] else 0)
 
 
 if __name__ == "__main__":

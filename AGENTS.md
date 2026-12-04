@@ -13,7 +13,10 @@ have never met a proof checker. The companion article is
 - **Simple.** Readability beats speed. Transcribe Lean's rules directly. Do
   not add caches, clever data structures or other optimisations.
 - **Educational.** Each module reads as one chapter. Comment the rules, and
-  say why each one exists.
+  say why each one exists. Think of a "Little Book": the explanation sits
+  beside the code, and each idea builds on the ones before it. A change
+  that cannot be explained in a short paragraph beside its code does not
+  belong here.
 
 ## Layout and commands
 

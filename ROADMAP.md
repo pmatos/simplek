@@ -19,8 +19,8 @@ test:
 | crash    | simplek stopped without a verdict for another reason             |
 | error    | simplek found a bug in itself                                    |
 
-A missing rule always declines. It never accepts or rejects. A mismatch or
-an error fails the run. A timeout or running out of memory does not:
+A missing rule always declines. It never accepts or rejects. A mismatch, a
+crash or an error fails the run. A timeout or running out of memory does not:
 simplek keeps no caches, so it may need more time or memory than the runner
 allows.
 
@@ -49,6 +49,47 @@ The rules are transcribed from Lean v4.36.0:
 - [x] **M3: nested inductive types and literals.** Nested inductive types,
   Nat and String literals, and the kernel's built-in Nat operations on big
   numbers.
-- [ ] **M4: complete.** No test is declined. Fix every remaining mismatch,
+- [x] **M4: complete.** No test is declined. Fix every remaining mismatch,
   and list the tests that time out.
 - [ ] **M5: article.** Extend the HTML article to cover the complete kernel.
+
+## Tests that do not finish
+
+These arena tests need more than 60 seconds or more than 4 GB, so they end
+without a verdict. All of them are in `perf/`, and they exist to test how
+fast a kernel is. Lean passes them because it remembers what it has already
+computed: it caches the results of `whnf`, of type inference and of failed
+equality checks. simplek has no caches, so it repeats that work, and the
+repeats can grow exponentially. Every repeat also builds new terms, and
+simplek never frees a term, so memory grows with the work done.
+
+| Test | Lean | Verdict seen without limits |
+| ---- | ---- | --------------------------- |
+| `bad/perf/ite-taken-branch-bad` | reject | |
+| `bad/perf/loop-unfolded-once-bad` | reject | |
+| `bad/perf/proj-applied-struct-arg-bad` | reject | |
+| `bad/perf/proj-applied-struct-bad` | reject | |
+| `bad/perf/refute-cheap-last` | reject | reject, 26 s, 14 GB |
+| `bad/perf/short-circuit-and-bad` | reject | |
+| `bad/perf/unfold-before-literal-bad` | reject | |
+| `good/perf/app-lam` | accept | |
+| `good/perf/discarded-argument` | accept | accept, 9 s, 4 GB |
+| `good/perf/discarded-argument-match` | accept | |
+| `good/perf/fueled-chain` | accept | accept, 84 s |
+| `good/perf/gf3-matrix-product` | accept | |
+| `good/perf/grind-field-kernel-cancel` | accept | |
+| `good/perf/grind-ring-5` | accept | |
+| `good/perf/ite-taken-branch` | accept | |
+| `good/perf/magma-list-deep-n21` | accept | |
+| `good/perf/magma-list-deep-n36` | accept | |
+| `good/perf/magma-list-pair-n21` | accept | |
+| `good/perf/proj-app-lazy-delta` | accept | |
+| `good/perf/proj-applied-struct` | accept | accept, 98 s |
+| `good/perf/short-circuit-and` | accept | |
+| `good/perf/unfold-before-literal` | accept | accept, 47 s |
+| `good/perf/unfold-before-literal-fallback` | accept | |
+
+Two ways to save memory were measured and rejected. Sharing identical terms
+would save little: at least 78% of the terms that these tests build are
+distinct. Discarding the terms that an equality check builds once it has
+its answer gave verdicts for only two more tests.
